@@ -196,14 +196,14 @@ final class MouseStore: ObservableObject {
         next.perMouseProfilesEnabled = enabled
         preferences = next
         AppPreferencesStore.save(next)
-        if enabled, let dev = activeDevice {
+        if enabled, let dev = activeDevice, dev.category == .mouse {
             saveCurrentFeelToDevice(dev)
         }
         showToast(enabled ? "已开启多鼠标独立手感记忆" : "已关闭多鼠标独立记忆（改用全局手感）", isError: false)
     }
 
     private func saveCurrentFeelToDevice(_ dev: DeviceReport) {
-        guard preferences.perMouseProfilesEnabled else { return }
+        guard preferences.perMouseProfilesEnabled, dev.category == .mouse else { return }
         let key = Self.profileKey(for: dev)
         var next = preferences
         next.profilesByDeviceKey[key] = systemSettings
@@ -213,7 +213,7 @@ final class MouseStore: ObservableObject {
     }
 
     private func applySavedFeelProfileIfNeeded(for dev: DeviceReport, showNotice: Bool) {
-        guard preferences.perMouseProfilesEnabled else { return }
+        guard preferences.perMouseProfilesEnabled, dev.category == .mouse else { return }
         let key = Self.profileKey(for: dev)
         guard lastAppliedProfileKey != key else { return }
         lastAppliedProfileKey = key
@@ -283,6 +283,14 @@ final class MouseStore: ObservableObject {
                 self.batteryHistoryByKey = updatedHistory
                 BatteryNotificationManager.shared.evaluate(devices: res.devices, settings: self.preferences.notifications)
                 self.reapplySavedKeyboardModifiers(for: res.devices)
+
+                let keyboardKeys = Set(res.devices.filter { $0.category == .keyboard }.map(Self.profileKey(for:)))
+                if keyboardKeys.contains(where: { self.preferences.profilesByDeviceKey[$0] != nil }) {
+                    var cleaned = self.preferences
+                    for k in keyboardKeys { cleaned.profilesByDeviceKey.removeValue(forKey: k) }
+                    self.preferences = cleaned
+                    AppPreferencesStore.save(cleaned)
+                }
 
                 if includeExperimentalProbe {
                     self.lastProbes = res.devices.flatMap(\.experimentalProbes)

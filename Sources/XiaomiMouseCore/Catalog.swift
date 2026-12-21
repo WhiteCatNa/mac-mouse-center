@@ -105,8 +105,12 @@ public enum MouseVendorCatalog {
 
     public static func brandName(vid: Int, manufacturer: String, product: String = "") -> String {
         let prodLower = product.lowercased()
+        let manufLower = manufacturer.lowercased()
         if prodLower.contains("aula") || prodLower.contains("sc580") {
             return "狼蛛 (AULA)"
+        }
+        if manufLower.contains("yichip") || (vid == 0x04E8 && prodLower.contains("qwerty")) {
+            return "易兆无线 (YICHIP)"
         }
         if let mapped = knownVendors[vid] {
             return mapped
@@ -117,11 +121,47 @@ public enum MouseVendorCatalog {
                 if prodLower.contains("logi") || prodLower.contains("mx ") { return "罗技 (Logitech)" }
                 if prodLower.contains("razer") { return "雷蛇 (Razer)" }
                 if prodLower.contains("xiaomi") || prodLower.contains("mi ") { return "小米 (Xiaomi)" }
-                return "蓝牙无线鼠标"
+                return "蓝牙无线外设"
             }
             return String(format: "HID 厂商 0x%04X", vid)
         }
         return trimmed
+    }
+
+    /// Classifies an HID device group as `.mouse` or `.keyboard`.
+    /// Distinguishes keyboard-first 2.4G combo receivers (e.g. YICHIP 3151:3020 where `if0` is Keyboard
+    /// and `if1` is Mouse/Consumer) from gaming mice whose `if0` is Mouse and `if1` is a macro keyboard.
+    public static func classifyDeviceCategory(
+        vid: Int,
+        pid: Int,
+        manufacturer: String,
+        product: String,
+        hasMouseInterface: Bool,
+        hasKeyboardInterface: Bool,
+        hasPrimaryKeyboardInterface: Bool,
+        isKnownXiaomiMouse: Bool
+    ) -> DeviceCategory {
+        let prodLower = product.lowercased()
+        let looksExplicitlyLikeKeyboard = prodLower.contains("keyboard")
+            || prodLower.contains("qwerty")
+            || prodLower.contains("keychron")
+            || prodLower.contains("nuphy")
+            || prodLower.contains("hhkb")
+            || prodLower.contains("wooting")
+            || prodLower.contains("mx keys")
+        let looksExplicitlyLikeMouse = isKnownXiaomiMouse
+            || prodLower.contains("mouse")
+            || prodLower.contains("mice")
+            || prodLower.contains("sc580")
+            || isAulaSC580(vid: vid, pid: pid)
+            || (isLogitech(vid) && hasMouseInterface && !looksExplicitlyLikeKeyboard)
+
+        if hasKeyboardInterface && !looksExplicitlyLikeMouse {
+            if looksExplicitlyLikeKeyboard || hasPrimaryKeyboardInterface || !hasMouseInterface {
+                return .keyboard
+            }
+        }
+        return (hasMouseInterface || isKnownXiaomiMouse) ? .mouse : .keyboard
     }
 
     public static func isAulaSC580(vid: Int, pid: Int) -> Bool {

@@ -110,7 +110,11 @@ struct ContentView: View {
                 }
 
                 if device.category == .keyboard {
-                    KeyboardSettingsPanel(device: device, store: store)
+                    KeyboardOverviewCard(device: device, store: store) {
+                        withAnimation(.easeInOut(duration: 0.16)) {
+                            activeTab = .feel
+                        }
+                    }
                 } else if device.supportsSettingsEdit {
                     DeviceSettingsPanel(device: device, store: store)
                 } else {
@@ -127,7 +131,11 @@ struct ContentView: View {
         if let devices = store.scanResult?.devices, devices.count > 1 {
             deviceSwitcherBar(devices)
         }
-        FeelAndMappingTabView(store: store)
+        if let device = store.activeDevice, device.category == .keyboard {
+            KeyboardFeelAndMappingTabView(device: device, store: store)
+        } else {
+            FeelAndMappingTabView(store: store)
+        }
     }
 
     private func deviceSwitcherBar(_ devices: [DeviceReport]) -> some View {

@@ -441,5 +441,60 @@ expect(MouseVendorCatalog.brandName(vid: 0x31E3, manufacturer: "") == "Wooting",
 expect(MouseVendorCatalog.brandName(vid: 0x0853, manufacturer: "") == "HHKB / Topre (PFU)", "Keyboard brand HHKB")
 expect(MouseVendorCatalog.brandName(vid: 0xFEED, manufacturer: "") == "QMK / VIA 客制化键盘", "Keyboard brand QMK/VIA")
 
+// 18. Combo 2.4G receiver classification (YICHIP 3151:3020) & YiChip BLE brand detection
+expect(MouseVendorCatalog.brandName(vid: 0x04E8, manufacturer: "YiChip", product: "5.2 Qwerty") == "易兆无线 (YICHIP)", "5.2 Qwerty YiChip brand overrides spoofed Samsung VID")
+expect(MouseVendorCatalog.brandName(vid: 0x04E8, manufacturer: "", product: "3.0 Qwerty  ") == "易兆无线 (YICHIP)", "3.0 Qwerty brand overrides spoofed Samsung VID")
+expect(MouseVendorCatalog.brandName(vid: 0x0000, manufacturer: "", product: "Unknown BLE") == "蓝牙无线外设", "Generic BLE 0000:0000 brand neutral")
+
+expect(
+    MouseVendorCatalog.classifyDeviceCategory(
+        vid: 0x3151, pid: 0x3020, manufacturer: "YICHIP", product: "Wireless Device",
+        hasMouseInterface: true, hasKeyboardInterface: true, hasPrimaryKeyboardInterface: true, isKnownXiaomiMouse: false
+    ) == .keyboard,
+    "YICHIP 3151:3020 if0=Keyboard + if1=Mouse classified as keyboard"
+)
+expect(
+    MouseVendorCatalog.classifyDeviceCategory(
+        vid: 0x04E8, pid: 0x7021, manufacturer: "YiChip", product: "5.2 Qwerty",
+        hasMouseInterface: false, hasKeyboardInterface: true, hasPrimaryKeyboardInterface: true, isKnownXiaomiMouse: false
+    ) == .keyboard,
+    "5.2 Qwerty BLE classified as keyboard"
+)
+expect(
+    MouseVendorCatalog.classifyDeviceCategory(
+        vid: 0x2717, pid: 0x50A5, manufacturer: "XiaoMi", product: "XiaoMi Mouse X1",
+        hasMouseInterface: true, hasKeyboardInterface: true, hasPrimaryKeyboardInterface: false, isKnownXiaomiMouse: true
+    ) == .mouse,
+    "XiaoMi X1 with macro keyboard interface stays mouse"
+)
+expect(
+    MouseVendorCatalog.classifyDeviceCategory(
+        vid: 0x17EF, pid: 0x617D, manufacturer: "Lenovo", product: "Legion M5 Wireless Gaming Mouse_wired",
+        hasMouseInterface: true, hasKeyboardInterface: true, hasPrimaryKeyboardInterface: false, isKnownXiaomiMouse: false
+    ) == .mouse,
+    "Lenovo Legion M5 stays mouse"
+)
+expect(
+    MouseVendorCatalog.classifyDeviceCategory(
+        vid: 0x046D, pid: 0xC548, manufacturer: "Logitech", product: "USB Receiver",
+        hasMouseInterface: true, hasKeyboardInterface: true, hasPrimaryKeyboardInterface: true, isKnownXiaomiMouse: false
+    ) == .mouse,
+    "Logitech Bolt/Unifying receiver stays mouse"
+)
+expect(
+    MouseVendorCatalog.classifyDeviceCategory(
+        vid: 0x046D, pid: 0xB35B, manufacturer: "Logitech", product: "MX Keys",
+        hasMouseInterface: false, hasKeyboardInterface: true, hasPrimaryKeyboardInterface: true, isKnownXiaomiMouse: false
+    ) == .keyboard,
+    "Logitech MX Keys Bluetooth stays keyboard"
+)
+expect(
+    MouseVendorCatalog.classifyDeviceCategory(
+        vid: 0x1532, pid: 0x00B7, manufacturer: "Razer", product: "Razer Viper V3 Pro",
+        hasMouseInterface: true, hasKeyboardInterface: true, hasPrimaryKeyboardInterface: false, isKnownXiaomiMouse: false
+    ) == .mouse,
+    "Razer gaming mouse with if1 macro keyboard stays mouse"
+)
+
 print("Tests finished: \(passed) passed, \(failed) failed")
 if failed > 0 { exit(1) }

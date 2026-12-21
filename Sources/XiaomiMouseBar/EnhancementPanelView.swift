@@ -314,7 +314,7 @@ struct FeelAndMappingTabView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("多鼠标独立手感记忆")
                         .font(.system(size: 12.5, weight: .semibold))
-                    if let dev = store.activeDevice {
+                    if let dev = store.activeDevice, dev.category == .mouse {
                         Text(store.preferences.perMouseProfilesEnabled
                              ? "当前已绑定「\(dev.displayName)」，切鼠标或插拔自动切换"
                              : "已关闭（所有鼠标共用同一套系统手感）")

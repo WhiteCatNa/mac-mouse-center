@@ -1,6 +1,114 @@
 import SwiftUI
 import XiaomiMouseCore
 
+/// Tab 1 overview summary card for external keyboards, mirroring the generic mouse overview card
+/// while providing a one-click jump into Tab 2's dedicated keyboard feel & key-mapping view.
+struct KeyboardOverviewCard: View {
+    let device: DeviceReport
+    @ObservedObject var store: MouseStore
+    let onOpenFeelTab: () -> Void
+
+    var body: some View {
+        let mod = store.keyboardModifierProfile(for: device)
+        let sys = store.systemKeyboardSettings
+
+        AppleGroupedCard(padding: 13) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top, spacing: 10) {
+                    AppleSettingsIcon(
+                        symbol: "keyboard.badge.ellipsis",
+                        topColor: Color(red: 0.22, green: 0.60, blue: 1.00),
+                        bottomColor: Color(red: 0.00, green: 0.48, blue: 1.00)
+                    )
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("外接键盘模式（\(device.brandName)）")
+                            .font(.system(size: 12.5, weight: .semibold))
+                        Text(device.modelNote)
+                            .font(.system(size: 11))
+                            .foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+
+                HStack(spacing: 6) {
+                    AppleStatusPill(
+                        icon: "command",
+                        text: mod.swapOptionAndCommand ? "Win 布局已开" : "macOS 原生布局",
+                        tint: mod.swapOptionAndCommand ? .accentColor : .secondary
+                    )
+                    AppleStatusPill(
+                        icon: "capslock.fill",
+                        text: "Caps: \(mod.capsLockAction.shortLabel)",
+                        tint: mod.capsLockAction == .defaultAction ? .secondary : Color(red: 0.56, green: 0.24, blue: 0.85)
+                    )
+                    AppleStatusPill(
+                        icon: "hare.fill",
+                        text: "重复 \(String(sys.keyRepeat))",
+                        tint: .secondary
+                    )
+                }
+
+                HStack {
+                    Text("仅对该外接键盘生效，与鼠标手感和滚轮设置完全隔离。")
+                        .font(.system(size: 10.5))
+                        .foregroundColor(.secondary)
+                    Spacer()
+                    Button(action: onOpenFeelTab) {
+                        Text("前往键盘手感与映射")
+                            .font(.system(size: 11, weight: .semibold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4.5)
+                            .background(Capsule(style: .continuous).fill(Color.accentColor.opacity(0.14)))
+                            .foregroundColor(.accentColor)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+}
+
+/// Tab 2 dedicated feel & key-mapping view shown whenever an external keyboard is selected.
+/// Completely separated from mouse wheel / side-button / pointer acceleration controls.
+struct KeyboardFeelAndMappingTabView: View {
+    let device: DeviceReport
+    @ObservedObject var store: MouseStore
+
+    var body: some View {
+        let mod = store.keyboardModifierProfile(for: device)
+        let isScoped = !(device.vid == 0 && device.pid == 0)
+
+        VStack(alignment: .leading, spacing: 14) {
+            AppleGroupedCard(padding: 12) {
+                HStack(spacing: 10) {
+                    AppleSettingsIcon(
+                        symbol: "keyboard.fill",
+                        topColor: Color(red: 0.22, green: 0.60, blue: 1.00),
+                        bottomColor: Color(red: 0.00, green: 0.48, blue: 1.00)
+                    )
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("多键盘独立键位记忆")
+                            .font(.system(size: 12.5, weight: .semibold))
+                        Text(isScoped
+                             ? "当前已绑定「\(device.displayName)」· 键位映射仅作用于此外接键盘，不影响内置键盘与鼠标"
+                             : "当前已绑定「\(device.displayName)」· 内核级实时映射，免辅助功能权限")
+                            .font(.system(size: 10.5))
+                            .foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    AppleStatusPill(
+                        icon: mod.isDefault ? "checkmark.circle.fill" : "slider.horizontal.3",
+                        text: mod.isDefault ? "默认" : "已自定义",
+                        tint: mod.isDefault ? .secondary : .accentColor
+                    )
+                }
+            }
+
+            KeyboardSettingsPanel(device: device, store: store)
+        }
+    }
+}
+
 /// Apple System Settings style panel for ALL external USB / 2.4G / Bluetooth keyboards.
 /// Uses macOS kernel-level `hidutil` UserKeyMapping (scoped per keyboard VID:PID, zero Accessibility permissions)
 /// plus live macOS key-repeat / hold-repeat / F1-F12 preferences.

@@ -175,7 +175,20 @@ public final class SystemScanner {
             }
             guard hasMouseInterface || hasKeyboardInterface || isKnownXiaomi else { continue }
 
-            let category: DeviceCategory = (hasMouseInterface || isKnownXiaomi) ? .mouse : .keyboard
+            let hasPrimaryKeyboardInterface = entries.contains {
+                $0.primaryUsagePage == 0x01 && $0.primaryUsage == 0x06
+                    && ($0.interfaceNumber == 0 || entries.count == 1)
+            }
+            let category = MouseVendorCatalog.classifyDeviceCategory(
+                vid: key.vid,
+                pid: key.pid,
+                manufacturer: entries.first?.manufacturer ?? "",
+                product: entries.first?.product ?? "",
+                hasMouseInterface: hasMouseInterface,
+                hasKeyboardInterface: hasKeyboardInterface,
+                hasPrimaryKeyboardInterface: hasPrimaryKeyboardInterface,
+                isKnownXiaomiMouse: isKnownXiaomi
+            )
             if filter == .miceOnly && category != .mouse { continue }
             if filter == .keyboardsOnly && category != .keyboard { continue }
 
@@ -546,6 +559,9 @@ public final class SystemScanner {
             }
             if key.vid == 0x17EF && cleanedProd.lowercased().contains("legion m5") {
                 return cleanedProd.lowercased().contains("wired") ? "联想 Legion M5 (有线)" : "联想 Legion M5"
+            }
+            if category == .keyboard && key.vid == 0x3151 && key.pid == 0x3020 && cleanedProd.lowercased() == "wireless device" {
+                return "YICHIP 无线键盘 (2.4G)"
             }
             if cleanedProd.isEmpty {
                 return String(format: "%@ %@ (%04X:%04X)", brandName, category.rawValue, key.vid, key.pid)
