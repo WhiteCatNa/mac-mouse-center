@@ -1,5 +1,115 @@
 import Foundation
 
+public enum DeviceCategory: String, Codable {
+    case mouse = "鼠标"
+    case keyboard = "键盘"
+}
+
+public enum CapsLockAction: String, Codable, CaseIterable, Identifiable {
+    case defaultAction = "default"
+    case control = "control"
+    case escape = "escape"
+    case disabled = "disabled"
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .defaultAction: return "大小写锁定（默认）"
+        case .control: return "Control (⌃)"
+        case .escape: return "Escape (⎋)"
+        case .disabled: return "禁用防误触"
+        }
+    }
+
+    public var shortLabel: String {
+        switch self {
+        case .defaultAction: return "默认"
+        case .control: return "Control ⌃"
+        case .escape: return "Escape ⎋"
+        case .disabled: return "已禁用"
+        }
+    }
+}
+
+/// Per-keyboard kernel-level modifier mapping applied via macOS `hidutil UserKeyMapping` (zero permissions needed).
+public struct KeyboardModifierProfile: Codable, Equatable {
+    public var swapOptionAndCommand: Bool
+    public var capsLockAction: CapsLockAction
+
+    public static let macOSDefault = KeyboardModifierProfile(
+        swapOptionAndCommand: false,
+        capsLockAction: .defaultAction
+    )
+
+    public init(swapOptionAndCommand: Bool = false, capsLockAction: CapsLockAction = .defaultAction) {
+        self.swapOptionAndCommand = swapOptionAndCommand
+        self.capsLockAction = capsLockAction
+    }
+
+    public var isDefault: Bool {
+        !swapOptionAndCommand && capsLockAction == .defaultAction
+    }
+
+    /// Standard USB HID Usage Page 0x07 (0x700000000 | usage) key mapping table for macOS `hidutil`.
+    public func buildHidutilMappings() -> [[String: UInt64]] {
+        let capsLock: UInt64 = 0x700000039
+        let escapeKey: UInt64 = 0x700000029
+        let leftControl: UInt64 = 0x7000000E0
+        let leftOption: UInt64 = 0x7000000E2
+        let leftCommand: UInt64 = 0x7000000E3
+        let rightOption: UInt64 = 0x7000000E6
+        let rightCommand: UInt64 = 0x7000000E7
+        let noEvent: UInt64 = 0x700000000
+
+        var list: [[String: UInt64]] = []
+        if swapOptionAndCommand {
+            list.append(["HIDKeyboardModifierMappingSrc": leftOption, "HIDKeyboardModifierMappingDst": leftCommand])
+            list.append(["HIDKeyboardModifierMappingSrc": leftCommand, "HIDKeyboardModifierMappingDst": leftOption])
+            list.append(["HIDKeyboardModifierMappingSrc": rightOption, "HIDKeyboardModifierMappingDst": rightCommand])
+            list.append(["HIDKeyboardModifierMappingSrc": rightCommand, "HIDKeyboardModifierMappingDst": rightOption])
+        }
+        switch capsLockAction {
+        case .defaultAction:
+            break
+        case .control:
+            list.append(["HIDKeyboardModifierMappingSrc": capsLock, "HIDKeyboardModifierMappingDst": leftControl])
+        case .escape:
+            list.append(["HIDKeyboardModifierMappingSrc": capsLock, "HIDKeyboardModifierMappingDst": escapeKey])
+        case .disabled:
+            list.append(["HIDKeyboardModifierMappingSrc": capsLock, "HIDKeyboardModifierMappingDst": noEvent])
+        }
+        return list
+    }
+}
+
+/// Universal macOS system keyboard responsiveness & function-key preferences.
+public struct SystemKeyboardSettings: Codable, Equatable {
+    public var keyRepeat: Int              // 1 (fastest) ... 12 (slow), macOS default 6
+    public var initialKeyRepeat: Int       // 10 (shortest) ... 68 (longest), macOS default 25
+    public var pressAndHoldRepeat: Bool    // true => ApplePressAndHoldEnabled = false (continuous key repeat)
+    public var fnStandardFunctionKeys: Bool // true => com.apple.keyboard.fnState = true (F1-F12 standard)
+
+    public static let macOSDefaults = SystemKeyboardSettings(
+        keyRepeat: 6,
+        initialKeyRepeat: 25,
+        pressAndHoldRepeat: false,
+        fnStandardFunctionKeys: false
+    )
+
+    public init(
+        keyRepeat: Int = 6,
+        initialKeyRepeat: Int = 25,
+        pressAndHoldRepeat: Bool = false,
+        fnStandardFunctionKeys: Bool = false
+    ) {
+        self.keyRepeat = keyRepeat
+        self.initialKeyRepeat = initialKeyRepeat
+        self.pressAndHoldRepeat = pressAndHoldRepeat
+        self.fnStandardFunctionKeys = fnStandardFunctionKeys
+    }
+}
+
 public struct InterfaceReport: Codable {
     public let interfaceNumber: Int?
     public let primaryUsagePage: Int
@@ -367,6 +477,7 @@ public struct MouseSettings: Codable, Equatable {
 }
 
 public struct DeviceReport: Codable {
+    public let category: DeviceCategory
     public let displayName: String
     public let brandName: String
     public let productString: String
@@ -393,6 +504,7 @@ public struct DeviceReport: Codable {
     public let experimentalProbes: [ProbeAttempt]
 
     public init(
+        category: DeviceCategory = .mouse,
         displayName: String,
         brandName: String = "",
         productString: String,
@@ -418,6 +530,7 @@ public struct DeviceReport: Codable {
         interfaces: [InterfaceReport],
         experimentalProbes: [ProbeAttempt] = []
     ) {
+        self.category = category
         self.displayName = displayName
         self.brandName = brandName.isEmpty ? MouseVendorCatalog.brandName(vid: vid, manufacturer: manufacturer, product: productString) : brandName
         self.productString = productString
@@ -445,7 +558,8 @@ public struct DeviceReport: Codable {
     }
 
     public var supportsSettingsEdit: Bool {
-        protocolSupport == .xiaomiX1
+        guard category == .mouse else { return false }
+        return protocolSupport == .xiaomiX1
             || protocolSupport == .yuemiFFEF
             || protocolSupport == .logitechHidpp
             || protocolSupport == .razerHid
@@ -468,16 +582,16 @@ public struct ScanResult: Codable {
 public enum TextFormatter {
     public static func render(_ result: ScanResult, verbose: Bool) -> String {
         var lines: [String] = []
-        lines.append("全品牌鼠标检测报告  (\(result.timestamp))")
+        lines.append("全品牌鼠标与键盘外设检测报告  (\(result.timestamp))")
         lines.append(String(repeating: "=", count: 60))
         if result.devices.isEmpty {
-            lines.append("未检测到外接鼠标（USB 有线 / 2.4G 接收器 / 蓝牙鼠标）。")
+            lines.append("未检测到外接鼠标或键盘（USB 有线 / 2.4G 接收器 / 蓝牙外设）。")
             return lines.joined(separator: "\n")
         }
 
         for (index, dev) in result.devices.enumerated() {
             lines.append("")
-            lines.append("[\(index + 1)] \(dev.displayName)  [\(dev.brandName)]")
+            lines.append("[\(index + 1)] [\(dev.category.rawValue)] \(dev.displayName)  [\(dev.brandName)]")
             lines.append(String(format: "    设备标识  : %04X:%04X  (厂商: %@, 产品: %@)", dev.vid, dev.pid, dev.manufacturer, dev.productString))
             lines.append("    连接方式  : \(dev.connection.rawValue) (\(dev.transport))")
             if let bcd = dev.bcdDevice {
@@ -724,6 +838,24 @@ public enum TextFormatter {
         lines.append(String(format: "  滚轮滚动速度  : %.2f (范围 0.00–1.00，系统默认 0.31)", s.scrollSpeed))
         lines.append(String(format: "  双击判定间隔  : %.2f 秒 (范围 0.20–1.00，系统默认 0.50)", s.doubleClickInterval))
         lines.append("  主按键方向    : \(s.swapLeftRightButtons ? "左手（左右键互换）" : "右手（标准）")")
+        return lines.joined(separator: "\n")
+    }
+
+    public static func renderKeyboardSettings(
+        _ s: SystemKeyboardSettings,
+        modifiers: KeyboardModifierProfile,
+        deviceName: String? = nil
+    ) -> String {
+        var lines: [String] = []
+        let scope = deviceName.map { " — \($0)" } ?? "（全局外接键盘）"
+        lines.append("macOS 键盘布局与打字手感参数\(scope)")
+        lines.append(String(repeating: "=", count: 60))
+        lines.append("  Windows 布局  : \(modifiers.swapOptionAndCommand ? "已开启（Alt ↔ Command 互换）" : "关闭（Mac 原生布局）")")
+        lines.append("  Caps Lock 键  : \(modifiers.capsLockAction.displayName)")
+        lines.append("  按键重复速度  : \(s.keyRepeat)  (越小越快：1=极速, 2=很快, 6=默认)")
+        lines.append("  重复前延迟    : \(s.initialKeyRepeat)  (越小越快：10=极短, 15=较短, 25=默认)")
+        lines.append("  长按连续输入  : \(s.pressAndHoldRepeat ? "已开启（关闭重音符号弹窗）" : "关闭（系统默认重音弹窗）")")
+        lines.append("  标准功能键    : \(s.fnStandardFunctionKeys ? "已开启（F1–F12 作为标准功能键）" : "关闭（F1–F12 为媒体/亮度键）")")
         return lines.joined(separator: "\n")
     }
 }

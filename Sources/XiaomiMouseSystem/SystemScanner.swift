@@ -31,8 +31,16 @@ private struct RawHidEntry {
 private struct MacOSBluetoothBatteryInfo {
     let name: String
     let addressNormalized: String
+    let vid: Int?
+    let pid: Int?
     let batteryPercent: Int?
     let firmwareVersion: String?
+}
+
+public enum DeviceScanFilter {
+    case all
+    case miceOnly
+    case keyboardsOnly
 }
 
 private struct DeviceGroupKey: Hashable {
@@ -107,11 +115,12 @@ public final class SystemScanner {
 
     public static func scan(
         includeExperimentalProbe: Bool = false,
-        xiaomiOnly: Bool = false
+        xiaomiOnly: Bool = false,
+        filter: DeviceScanFilter = .all
     ) -> ScanResult {
         hidIoLock.lock()
         defer { hidIoLock.unlock() }
-        return scanUnlocked(includeExperimentalProbe: includeExperimentalProbe, xiaomiOnly: xiaomiOnly)
+        return scanUnlocked(includeExperimentalProbe: includeExperimentalProbe, xiaomiOnly: xiaomiOnly, filter: filter)
     }
 
     private static func isInternalTransport(_ transport: String) -> Bool {
@@ -121,7 +130,8 @@ public final class SystemScanner {
 
     private static func scanUnlocked(
         includeExperimentalProbe: Bool = false,
-        xiaomiOnly: Bool = false
+        xiaomiOnly: Bool = false,
+        filter: DeviceScanFilter = .all
     ) -> ScanResult {
         let formatter = ISO8601DateFormatter()
         formatter.timeZone = .current
@@ -152,6 +162,7 @@ public final class SystemScanner {
 
         for (key, entries) in candidateGroups {
             let hasMouseInterface = entries.contains { $0.primaryUsagePage == 0x01 && $0.primaryUsage == 0x02 }
+            let hasKeyboardInterface = entries.contains { $0.primaryUsagePage == 0x01 && $0.primaryUsage == 0x06 }
             let isKnownXiaomi = XiaomiCatalog.lookup(vid: key.vid, pid: key.pid) != nil
             let isXiaomiMatch = entries.contains {
                 XiaomiCatalog.isLikelyXiaomiMouse(
@@ -162,20 +173,25 @@ public final class SystemScanner {
                     isMouseLike: hasMouseInterface
                 )
             }
-            guard hasMouseInterface || isKnownXiaomi else { continue }
+            guard hasMouseInterface || hasKeyboardInterface || isKnownXiaomi else { continue }
 
-            // 排除内部虚拟触控板（保留外部 Apple Magic Mouse）
+            let category: DeviceCategory = (hasMouseInterface || isKnownXiaomi) ? .mouse : .keyboard
+            if filter == .miceOnly && category != .mouse { continue }
+            if filter == .keyboardsOnly && category != .keyboard { continue }
+
+            // 排除内部虚拟触控板与内置键盘（保留外接 Apple Magic Mouse / Magic Keyboard）
             let firstProd = entries.first?.product.lowercased() ?? ""
-            if key.vid == MouseVendorCatalog.appleVID && firstProd.contains("trackpad") && !firstProd.contains("mouse") {
-                continue
+            if key.vid == MouseVendorCatalog.appleVID {
+                if firstProd.contains("trackpad") && !firstProd.contains("mouse") { continue }
+                if firstProd.contains("apple internal") { continue }
             }
 
             if xiaomiOnly && !isXiaomiMatch {
                 if let first = entries.first {
                     let label = String(
                         format: "%@ %@ (%04X:%04X, %@)",
-                        first.manufacturer.isEmpty ? MouseVendorCatalog.brandName(vid: key.vid, manufacturer: "") : first.manufacturer,
-                        first.product.isEmpty ? "HID 鼠标" : first.product,
+                        first.manufacturer.isEmpty ? MouseVendorCatalog.brandName(vid: key.vid, manufacturer: "", product: first.product) : first.manufacturer,
+                        first.product.isEmpty ? (category == .keyboard ? "HID 键盘" : "HID 鼠标") : first.product,
                         key.vid,
                         key.pid,
                         key.transport
@@ -188,6 +204,7 @@ public final class SystemScanner {
             let sortedEntries = entries.sorted { ($0.interfaceNumber ?? 99, $0.primaryUsagePage) < ($1.interfaceNumber ?? 99, $1.primaryUsagePage) }
             reports.append(buildDeviceReport(
                 key: key,
+                category: category,
                 entries: sortedEntries,
                 customRules: customRules,
                 includeExperimentalProbe: includeExperimentalProbe
@@ -197,6 +214,7 @@ public final class SystemScanner {
         reports.sort { lhs, rhs in
             func rank(_ d: DeviceReport) -> Int {
                 var score = 0
+                if d.category == .mouse { score += 5 }
                 if d.supportsSettingsEdit { score += 100 }
                 if d.battery?.percent != nil { score += 50 }
                 if d.vid == XiaomiCatalog.xiaomiVID || d.vid == XiaomiCatalog.x1OemVID { score += 20 }
@@ -504,15 +522,16 @@ public final class SystemScanner {
 
     private static func buildDeviceReport(
         key: DeviceGroupKey,
+        category: DeviceCategory,
         entries: [RawHidEntry],
         customRules: [CustomProtocolRule],
         includeExperimentalProbe: Bool
     ) -> DeviceReport {
         let first = entries[0]
-        let model = XiaomiCatalog.lookup(vid: key.vid, pid: key.pid)
+        let model = (category == .mouse) ? XiaomiCatalog.lookup(vid: key.vid, pid: key.pid) : nil
         let cleanedProd = first.product.trimmingCharacters(in: .whitespacesAndNewlines)
-        let isAulaSC580Usb = MouseVendorCatalog.isAulaSC580(vid: key.vid, pid: key.pid)
-        let isAulaSC580Ble = key.transport.lowercased().contains("bluetooth")
+        let isAulaSC580Usb = (category == .mouse) && MouseVendorCatalog.isAulaSC580(vid: key.vid, pid: key.pid)
+        let isAulaSC580Ble = (category == .mouse) && key.transport.lowercased().contains("bluetooth")
             && MouseVendorCatalog.isAulaSC580Bluetooth(product: cleanedProd)
         let brandName = (isAulaSC580Usb || isAulaSC580Ble)
             ? "狼蛛 (AULA)"
@@ -525,13 +544,22 @@ public final class SystemScanner {
             if isAulaSC580Ble {
                 return "狼蛛 AULA SC580"
             }
-            return cleanedProd.isEmpty ? String(format: "%@ 鼠标 (%04X:%04X)", brandName, key.vid, key.pid) : cleanedProd
+            if key.vid == 0x17EF && cleanedProd.lowercased().contains("legion m5") {
+                return cleanedProd.lowercased().contains("wired") ? "联想 Legion M5 (有线)" : "联想 Legion M5"
+            }
+            if cleanedProd.isEmpty {
+                return String(format: "%@ %@ (%04X:%04X)", brandName, category.rawValue, key.vid, key.pid)
+            }
+            return cleanedProd
         }()
         let lowerName = "\(first.manufacturer) \(cleanedProd)".lowercased()
         let connection: DeviceConnectionKind = {
             if key.transport.lowercased().contains("bluetooth") { return .bluetooth }
             if let hint = model?.connectionHint { return hint }
             if isAulaSC580Usb { return key.pid == 0x062F ? .receiver24G : .usbWired }
+            if lowerName.contains("_wired") || lowerName.contains(" wired") || lowerName.contains("(wired)") || lowerName.contains("cable") {
+                return .usbWired
+            }
             if lowerName.contains("wireless") || lowerName.contains("receiver") || lowerName.contains("dongle") || lowerName.contains("unifying") || lowerName.contains("bolt") || lowerName.contains("lightspeed") || lowerName.contains("2.4g") {
                 return .receiver24G
             }
@@ -588,6 +616,9 @@ public final class SystemScanner {
             if hasCompxVgn { return "已支持 CompX 生态统一协议（VGN / VXE / ATK / 迈从 / Pulsar / Hitscan / Lamzu / G-Wolves 8K）：无线电量与充电状态读取。" }
             if hasWlmouseFeature { return "已支持 WLmouse / G-Wolves 64B Feature 协议（0x83）：无线电量与充电状态读取。" }
             if hasSteelSeries { return "已支持赛睿无线协议（0xD2 / 0x92）：无线电量与充电状态读取。" }
+            if category == .keyboard {
+                return "已支持外接键盘独立键位映射（Windows Alt↔Command 互换、Caps Lock 重映射为 Control/Escape）、按键重复速度与 F1–F12 功能键实时调节（免辅助功能权限）。"
+            }
             if connection == .bluetooth { return "已支持系统蓝牙电量读取及全部 macOS 系统级鼠标手感调参。" }
             if connection == .usbWired { return "USB 有线鼠标（总线供电，无电池）；已识别硬件轮询率并支持全部 macOS 系统级鼠标手感调参。" }
             return "已自动识别设备与 HID 描述符，支持全部 macOS 系统级指针/滚轮/去加速调参；如需板载固件读写可在 protocols.json 扩展。"
@@ -596,12 +627,15 @@ public final class SystemScanner {
         var battery: BatteryReading? = nil
         var fwVersion: String? = nil
         var protoSerial: String? = nil
+        var btResolvedAddress: String? = nil
         var curPollingHz: Int? = nil
         var dpiX: Int? = nil
         var dpiY: Int? = nil
-        var statusMessage = connection == .usbWired
-            ? "USB 有线直连供电；已支持 macOS 系统级指针与滚轮调参。"
-            : "当前连接模式未上报标准电量；已支持 macOS 系统级指针与滚轮调参。"
+        var statusMessage = category == .keyboard
+            ? "外接键盘已连接；支持按设备独立的 Alt↔Command 互换、Caps Lock 映射与按键重复速度调参。"
+            : (connection == .usbWired
+                ? "USB 有线直连供电；已支持 macOS 系统级指针与滚轮调参。"
+                : "当前连接模式未上报标准电量；已支持 macOS 系统级指针与滚轮调参。")
 
         // 1. 提前检查是否同时检测到 X1 的有线 (50A6) 与接收器 (50A5)
         let hasX1Wired = key.vid == XiaomiCatalog.xiaomiVID && (key.pid == 0x50A6 || key.pid == 0x50A8)
@@ -622,18 +656,21 @@ public final class SystemScanner {
                 }
             }
         }
-        if battery == nil && connection == .bluetooth {
-            if let btInfo = lookupMacOSBluetoothBattery(address: first.deviceAddress, product: cleanedProd) {
-                if let pct = btInfo.batteryPercent {
+        if connection == .bluetooth {
+            if let btInfo = lookupMacOSBluetoothBattery(address: first.deviceAddress, product: cleanedProd, vid: key.vid, pid: key.pid) {
+                if battery == nil, let pct = btInfo.batteryPercent {
                     battery = BatteryReading(
                         percent: pct,
                         chargeState: pct <= 15 ? .lowDischarging : .discharging,
-                        source: "macOS 蓝牙 BLE 电池服务 (GATT)"
+                        source: "macOS 蓝牙电池服务 (GATT)"
                     )
                     statusMessage = "已通过 macOS 蓝牙 GATT 电池服务读取。"
                 }
                 if fwVersion == nil, let btfw = btInfo.firmwareVersion, !btfw.isEmpty {
                     fwVersion = btfw
+                }
+                if !btInfo.addressNormalized.isEmpty {
+                    btResolvedAddress = btInfo.addressNormalized.uppercased()
                 }
             }
         }
@@ -716,7 +753,7 @@ public final class SystemScanner {
                 queriedOfficial = true
                 let parsed = HidDescriptorParser.parse(target.descriptor)
                 let rid: UInt8 = parsed.contains(where: { $0.reportID == 3 }) ? 3 : 0
-                let res = queryAsusRog(target.device, reportID: rid)
+                let res = queryAsusRog(target.device, reportID: rid, isKeyboard: category == .keyboard)
                 if let b = res.battery { battery = b }
                 statusMessage = res.statusMessage
             }
@@ -819,6 +856,7 @@ public final class SystemScanner {
         }
 
         return DeviceReport(
+            category: category,
             displayName: displayName,
             brandName: brandName,
             productString: first.product,
@@ -826,7 +864,7 @@ public final class SystemScanner {
             vid: key.vid,
             pid: key.pid,
             bcdDevice: entries.compactMap(\.bcdDevice).first,
-            serialNumber: entries.compactMap(\.serialNumber).first,
+            serialNumber: entries.compactMap(\.serialNumber).first ?? btResolvedAddress,
             locationID: key.locationID == 0 ? nil : key.locationID,
             transport: key.transport,
             connection: connection,
@@ -2434,7 +2472,7 @@ public final class SystemScanner {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private static func lookupMacOSBluetoothBattery(address: String?, product: String) -> MacOSBluetoothBatteryInfo? {
+    private static func lookupMacOSBluetoothBattery(address: String?, product: String, vid: Int, pid: Int) -> MacOSBluetoothBatteryInfo? {
         let now = Date().timeIntervalSince1970
         if now - btCacheTimestamp > 8.0 || btCacheItems.isEmpty {
             btCacheItems = fetchMacOSBluetoothSnapshot()
@@ -2451,7 +2489,17 @@ public final class SystemScanner {
            let match = btCacheItems.first(where: { $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == normProd }) {
             return match
         }
+        if vid != 0 && pid != 0,
+           let match = btCacheItems.first(where: { $0.vid == vid && $0.pid == pid }) {
+            return match
+        }
         return nil
+    }
+
+    private static func parseOptionalHex(_ raw: Any?) -> Int? {
+        guard let str = raw as? String else { return (raw as? NSNumber)?.intValue }
+        let cleaned = str.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().replacingOccurrences(of: "0x", with: "")
+        return Int(cleaned, radix: 16)
     }
 
     private static func fetchMacOSBluetoothSnapshot() -> [MacOSBluetoothBatteryInfo] {
@@ -2482,6 +2530,8 @@ public final class SystemScanner {
                 guard let info = rawVal as? [String: Any] else { continue }
                 let addr = (info["device_address"] as? String).map(normalizeBluetoothAddress) ?? ""
                 let fw = info["device_firmwareVersion"] as? String
+                let vid = parseOptionalHex(info["device_vendorID"])
+                let pid = parseOptionalHex(info["device_productID"])
                 var pct: Int? = nil
                 if let battStr = info["device_batteryLevelMain"] as? String {
                     let digits = battStr.filter(\.isNumber)
@@ -2494,6 +2544,8 @@ public final class SystemScanner {
                 items.append(MacOSBluetoothBatteryInfo(
                     name: name,
                     addressNormalized: addr,
+                    vid: vid,
+                    pid: pid,
                     batteryPercent: pct,
                     firmwareVersion: fw
                 ))
@@ -2787,11 +2839,20 @@ public final class SystemScanner {
         return box.matched
     }
 
-    private static func queryAsusRog(_ dev: IOHIDDevice, reportID: UInt8) -> (battery: BatteryReading?, statusMessage: String) {
+    private static func queryAsusRog(_ dev: IOHIDDevice, reportID: UInt8, isKeyboard: Bool = false) -> (battery: BatteryReading?, statusMessage: String) {
         guard IOHIDDeviceOpen(dev, IOOptionBits(kIOHIDOptionsTypeNone)) == kIOReturnSuccess else {
             return (nil, "无法打开华硕 ROG HID 接口。")
         }
         defer { IOHIDDeviceClose(dev, IOOptionBits(kIOHIDOptionsTypeNone)) }
+
+        if isKeyboard {
+            let kbTx = AsusRogProtocol.makeKeyboardBatteryQuery(reportID: reportID)
+            if let rx = outputInputRoundTrip(dev, tx: kbTx, reportID: CFIndex(reportID), timeoutSec: 0.30, matcher: { slice in
+                AsusRogProtocol.isWakeRefusal(slice) || AsusRogProtocol.parseKeyboardBatteryReply(slice) != nil
+            }), let reading = AsusRogProtocol.parseKeyboardBatteryReply(rx) {
+                return (reading, "已通过华硕 ROG 键盘协议读取。")
+            }
+        }
 
         let tx = AsusRogProtocol.makeBatteryQuery(reportID: reportID)
         for attempt in 0..<2 {
@@ -2808,7 +2869,7 @@ public final class SystemScanner {
             }
             break
         }
-        return (nil, "华硕 ROG 接收器在线，未收到电池响应（鼠标可能已休眠）。")
+        return (nil, "华硕 ROG 接收器在线，未收到电池响应（外设可能已休眠）。")
     }
 
     private static func queryCorsairBragi(_ dev: IOHIDDevice, isReceiver: Bool) -> (battery: BatteryReading?, statusMessage: String) {

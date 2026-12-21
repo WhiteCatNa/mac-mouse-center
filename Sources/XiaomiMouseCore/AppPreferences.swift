@@ -111,24 +111,45 @@ public struct AppPreferences: Codable, Equatable {
     public var notifications: NotificationSettings
     public var perMouseProfilesEnabled: Bool
     public var profilesByDeviceKey: [String: SystemMouseSettings]
+    public var keyboardModifiersByDeviceKey: [String: KeyboardModifierProfile]
 
     public static let `default` = AppPreferences(
         eventEnhancement: .default,
         notifications: .default,
         perMouseProfilesEnabled: true,
-        profilesByDeviceKey: [:]
+        profilesByDeviceKey: [:],
+        keyboardModifiersByDeviceKey: [:]
     )
 
     public init(
         eventEnhancement: EventEnhancementSettings = .default,
         notifications: NotificationSettings = .default,
         perMouseProfilesEnabled: Bool = true,
-        profilesByDeviceKey: [String: SystemMouseSettings] = [:]
+        profilesByDeviceKey: [String: SystemMouseSettings] = [:],
+        keyboardModifiersByDeviceKey: [String: KeyboardModifierProfile] = [:]
     ) {
         self.eventEnhancement = eventEnhancement
         self.notifications = notifications
         self.perMouseProfilesEnabled = perMouseProfilesEnabled
         self.profilesByDeviceKey = profilesByDeviceKey
+        self.keyboardModifiersByDeviceKey = keyboardModifiersByDeviceKey
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case eventEnhancement
+        case notifications
+        case perMouseProfilesEnabled
+        case profilesByDeviceKey
+        case keyboardModifiersByDeviceKey
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.eventEnhancement = try c.decodeIfPresent(EventEnhancementSettings.self, forKey: .eventEnhancement) ?? .default
+        self.notifications = try c.decodeIfPresent(NotificationSettings.self, forKey: .notifications) ?? .default
+        self.perMouseProfilesEnabled = try c.decodeIfPresent(Bool.self, forKey: .perMouseProfilesEnabled) ?? true
+        self.profilesByDeviceKey = try c.decodeIfPresent([String: SystemMouseSettings].self, forKey: .profilesByDeviceKey) ?? [:]
+        self.keyboardModifiersByDeviceKey = try c.decodeIfPresent([String: KeyboardModifierProfile].self, forKey: .keyboardModifiersByDeviceKey) ?? [:]
     }
 }
 

@@ -109,7 +109,9 @@ struct ContentView: View {
                     )
                 }
 
-                if device.supportsSettingsEdit {
+                if device.category == .keyboard {
+                    KeyboardSettingsPanel(device: device, store: store)
+                } else if device.supportsSettingsEdit {
                     DeviceSettingsPanel(device: device, store: store)
                 } else {
                     nonConfigurableNoteCard(device)
@@ -129,27 +131,39 @@ struct ContentView: View {
     }
 
     private func deviceSwitcherBar(_ devices: [DeviceReport]) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
+        let cols = [
+            GridItem(.flexible(minimum: 140), spacing: 6),
+            GridItem(.flexible(minimum: 140), spacing: 6)
+        ]
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                AppleSectionTitle(text: "已连接外设（共 \(String(devices.count)) 台）")
+                Spacer()
+            }
+            LazyVGrid(columns: cols, spacing: 6) {
                 ForEach(Array(devices.enumerated()), id: \.offset) { _, dev in
                     let id = MouseStore.deviceID(for: dev)
                     let selected = store.activeDevice.map(MouseStore.deviceID(for:)) == id
                     let badgeText: String = {
                         if let pct = dev.battery?.percent { return "\(pct)%" }
+                        if dev.category == .keyboard { return dev.connection.rawValue }
+                        if dev.connection == .usbWired { return "有线" }
                         if let hz = dev.currentPollingRateHz ?? dev.interfaces.compactMap(\.pollingRateHz).max() {
-                            return "\(String(hz)) Hz"
+                            return "\(String(hz))Hz"
                         }
                         return dev.connection.rawValue
                     }()
                     Button(action: { store.selectDevice(dev) }) {
                         HStack(spacing: 5) {
-                            Image(systemName: "computermouse.fill")
+                            Image(systemName: dev.category == .keyboard ? "keyboard.fill" : "computermouse.fill")
                                 .font(.system(size: 10.5))
                             Text(dev.displayName)
                                 .font(.system(size: 11, weight: selected ? .semibold : .medium))
                                 .lineLimit(1)
+                                .truncationMode(.tail)
+                            Spacer(minLength: 2)
                             Text(badgeText)
-                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                .font(.system(size: 9.5, weight: .semibold, design: .rounded))
                                 .monospacedDigit()
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 1.5)
@@ -159,15 +173,16 @@ struct ContentView: View {
                                 )
                         }
                         .padding(.horizontal, 10)
-                        .padding(.vertical, 5.5)
+                        .padding(.vertical, 6.5)
+                        .frame(maxWidth: .infinity)
                         .background(
-                            Capsule(style: .continuous)
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .fill(selected
                                       ? Color.accentColor
-                                      : (colorScheme == .dark ? Color.white.opacity(0.08) : Color.white.opacity(0.70)))
+                                      : (colorScheme == .dark ? Color.white.opacity(0.08) : Color.white.opacity(0.74)))
                         )
                         .overlay(
-                            Capsule(style: .continuous)
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .strokeBorder(selected ? Color.clear : Color.primary.opacity(0.08), lineWidth: 0.5)
                         )
                         .foregroundColor(selected ? .white : .primary)
@@ -175,7 +190,6 @@ struct ContentView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.vertical, 1)
         }
     }
 
@@ -196,6 +210,7 @@ struct ContentView: View {
                         percent: pct,
                         isCharging: isCharging,
                         isWired: device.connection == .usbWired,
+                        symbol: device.category == .keyboard ? "keyboard.fill" : "computermouse.fill",
                         diameter: 78
                     )
 
@@ -348,9 +363,9 @@ struct ContentView: View {
                         .font(.system(size: 26, weight: .light))
                         .foregroundColor(.secondary)
                 }
-                Text("未检测到外接鼠标")
+                Text("未检测到外接鼠标或键盘")
                     .font(.system(size: 15, weight: .semibold))
-                Text("请插好 USB 有线鼠标、2.4G 接收器，或连接任意蓝牙鼠标。")
+                Text("请插好 USB 有线外设、2.4G 接收器，或连接任意蓝牙鼠标/键盘。")
                     .font(.system(size: 12))
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
@@ -650,8 +665,8 @@ struct ContentView: View {
                         symbol: "list.bullet.rectangle",
                         topColor: Color(red: 0.68, green: 0.44, blue: 0.96),
                         bottomColor: Color(red: 0.52, green: 0.28, blue: 0.84),
-                        title: "全品牌鼠标兼容说明",
-                        trailing: "全鼠标通用"
+                        title: "全品牌鼠标与键盘兼容说明",
+                        trailing: "全外设通用"
                     ) {
                         store.showModelsSheet = true
                     }
@@ -708,7 +723,7 @@ struct ContentView: View {
 
                     Button(action: { NSApp.terminate(nil) }) {
                         HStack {
-                            Text("退出鼠标控制台")
+                            Text("退出外设控制台")
                                 .font(.system(size: 12.5, weight: .medium))
                                 .foregroundColor(.red)
                             Spacer()

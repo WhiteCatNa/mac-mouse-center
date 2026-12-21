@@ -91,6 +91,7 @@ struct AppleBatteryRing: View {
     let percent: Int?
     let isCharging: Bool
     var isWired: Bool = false
+    var symbol: String = "computermouse.fill"
     var diameter: CGFloat = 78
 
     private var progress: Double {
@@ -147,8 +148,8 @@ struct AppleBatteryRing: View {
             }
 
             VStack(spacing: 2) {
-                Image(systemName: "computermouse.fill")
-                    .font(.system(size: 22, weight: .medium))
+                Image(systemName: symbol)
+                    .font(.system(size: symbol == "keyboard.fill" ? 20 : 22, weight: .medium))
                     .foregroundColor(.primary.opacity(0.88))
                 if isCharging {
                     Image(systemName: "bolt.fill")

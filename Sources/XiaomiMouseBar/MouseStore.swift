@@ -15,6 +15,7 @@ final class MouseStore: ObservableObject {
     @Published var showModelsSheet = false
     @Published var currentSettings: MouseSettings?
     @Published var systemSettings: SystemMouseSettings = SystemMousePrefs.read()
+    @Published var systemKeyboardSettings: SystemKeyboardSettings = SystemKeyboardPrefs.readSystem()
     @Published var preferences: AppPreferences = AppPreferencesStore.load()
     @Published var batteryHistoryByKey: [String: [BatterySample]] = BatteryHistoryStore.loadAll()
     @Published var isAccessibilityTrusted: Bool = MouseEventEngine.isAccessibilityTrusted()
@@ -54,6 +55,7 @@ final class MouseStore: ObservableObject {
     private var matchIter: io_iterator_t = 0
     private var removeIter: io_iterator_t = 0
     private var lastAppliedProfileKey: String?
+    private var appliedKeyboardKeys: Set<String> = []
 
     static func deviceID(for dev: DeviceReport) -> String {
         if dev.vid == 0 && dev.pid == 0 {
@@ -253,6 +255,7 @@ final class MouseStore: ObservableObject {
             _ = syncEventEngine(promptIfNeeded: false)
         }
         systemSettings = SystemMousePrefs.read()
+        systemKeyboardSettings = SystemKeyboardPrefs.readSystem()
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let res = SystemScanner.scan(includeExperimentalProbe: includeExperimentalProbe)
@@ -279,6 +282,7 @@ final class MouseStore: ObservableObject {
                 }
                 self.batteryHistoryByKey = updatedHistory
                 BatteryNotificationManager.shared.evaluate(devices: res.devices, settings: self.preferences.notifications)
+                self.reapplySavedKeyboardModifiers(for: res.devices)
 
                 if includeExperimentalProbe {
                     self.lastProbes = res.devices.flatMap(\.experimentalProbes)
@@ -479,8 +483,86 @@ final class MouseStore: ObservableObject {
 
     func resetSystemMouseSettings() {
         systemSettings = SystemMousePrefs.resetToMacOSDefaults()
-        if let dev = activeDevice { saveCurrentFeelToDevice(dev) }
+        if let dev = activeDevice, dev.category == .mouse { saveCurrentFeelToDevice(dev) }
         showToast("已恢复 macOS 系统默认指针与滚轮参数", isError: false)
+    }
+
+    // MARK: - Universal Keyboard Preferences & Per-Keyboard Modifier Remapping (hidutil)
+
+    func keyboardModifierProfile(for dev: DeviceReport) -> KeyboardModifierProfile {
+        let key = Self.profileKey(for: dev)
+        return preferences.keyboardModifiersByDeviceKey[key] ?? .macOSDefault
+    }
+
+    func applyKeyboardModifiers(_ profile: KeyboardModifierProfile, for dev: DeviceReport) {
+        let key = Self.profileKey(for: dev)
+        var next = preferences
+        if profile.isDefault {
+            next.keyboardModifiersByDeviceKey.removeValue(forKey: key)
+        } else {
+            next.keyboardModifiersByDeviceKey[key] = profile
+        }
+        preferences = next
+        AppPreferencesStore.save(next)
+
+        let vid: Int? = (dev.vid == 0 && dev.pid == 0) ? nil : dev.vid
+        let pid: Int? = (dev.vid == 0 && dev.pid == 0) ? nil : dev.pid
+        let ok = SystemKeyboardPrefs.applyModifierProfile(profile, vid: vid, pid: pid)
+        if ok {
+            appliedKeyboardKeys.insert(key)
+            if profile.isDefault {
+                showToast("已恢复「\(dev.displayName)」默认键位布局", isError: false)
+            } else {
+                var parts: [String] = []
+                if profile.swapOptionAndCommand { parts.append("Alt↔⌘ 互换") }
+                if profile.capsLockAction != .defaultAction { parts.append("Caps→\(profile.capsLockAction.shortLabel)") }
+                showToast("已生效 · \(parts.joined(separator: " / "))", isError: false)
+            }
+        } else {
+            showToast("应用键盘键位映射失败（请确认键盘已连接）", isError: true)
+        }
+    }
+
+    private func reapplySavedKeyboardModifiers(for devices: [DeviceReport]) {
+        for dev in devices where dev.category == .keyboard {
+            let key = Self.profileKey(for: dev)
+            guard let saved = preferences.keyboardModifiersByDeviceKey[key], !saved.isDefault else { continue }
+            guard !appliedKeyboardKeys.contains(key) else { continue }
+            let vid: Int? = (dev.vid == 0 && dev.pid == 0) ? nil : dev.vid
+            let pid: Int? = (dev.vid == 0 && dev.pid == 0) ? nil : dev.pid
+            if SystemKeyboardPrefs.applyModifierProfile(saved, vid: vid, pid: pid) {
+                appliedKeyboardKeys.insert(key)
+            }
+        }
+        // Clear cache for disconnected keyboards so they re-apply on next reconnect
+        let liveKeys = Set(devices.filter { $0.category == .keyboard }.map(Self.profileKey(for:)))
+        appliedKeyboardKeys = appliedKeyboardKeys.intersection(liveKeys)
+    }
+
+    func applyKeyboardRepeat(_ value: Int) {
+        systemKeyboardSettings = SystemKeyboardPrefs.setKeyRepeat(value)
+        showToast("已生效 · 按键重复速度设为 \(systemKeyboardSettings.keyRepeat)", isError: false)
+    }
+
+    func applyKeyboardDelay(_ value: Int) {
+        systemKeyboardSettings = SystemKeyboardPrefs.setInitialKeyRepeat(value)
+        showToast("已生效 · 重复前延迟设为 \(systemKeyboardSettings.initialKeyRepeat)", isError: false)
+    }
+
+    func applyKeyboardHoldRepeat(_ enabled: Bool) {
+        systemKeyboardSettings = SystemKeyboardPrefs.setPressAndHoldRepeat(enabled)
+        showToast(enabled ? "已开启长按连续输入（新打开的应用生效）" : "已恢复 macOS 默认长按重音弹窗", isError: false)
+    }
+
+    func applyKeyboardFnStandard(_ enabled: Bool) {
+        systemKeyboardSettings = SystemKeyboardPrefs.setFnStandardFunctionKeys(enabled)
+        showToast(enabled ? "已生效 · F1–F12 作为标准功能键" : "已生效 · F1–F12 作为媒体与亮度键", isError: false)
+    }
+
+    func resetKeyboardSettings(for dev: DeviceReport) {
+        systemKeyboardSettings = SystemKeyboardPrefs.resetSystemDefaults()
+        applyKeyboardModifiers(.macOSDefault, for: dev)
+        showToast("已恢复 macOS 默认键盘键位与打字设置", isError: false)
     }
 
     // MARK: - Diagnostics & Export

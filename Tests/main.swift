@@ -416,5 +416,30 @@ expect(wlParsed?.percent == 80 && wlParsed?.chargeState == .charging, "WLmouse/G
 
 expect(MouseVendorCatalog.isCompxVgn(0x3057) && MouseVendorCatalog.isCompxVgn(0x3770) && MouseVendorCatalog.isAsusRog(0x0B05) && MouseVendorCatalog.isCorsair(0x1B1C), "Expanded multi-brand catalog flags")
 
+// 17. Keyboard discovery, hidutil modifier mappings, backward-compatible preferences & ASUS keyboard battery tests
+let winKb = KeyboardModifierProfile(swapOptionAndCommand: true, capsLockAction: .escape)
+let hidMap = winKb.buildHidutilMappings()
+expect(hidMap.count == 5, "Windows layout + Caps->Esc produces 5 hidutil entries")
+expect(hidMap.first?["HIDKeyboardModifierMappingSrc"] == 0x7000000E2 && hidMap.first?["HIDKeyboardModifierMappingDst"] == 0x7000000E3, "Left Option -> Left Command")
+expect(hidMap.last?["HIDKeyboardModifierMappingSrc"] == 0x700000039 && hidMap.last?["HIDKeyboardModifierMappingDst"] == 0x700000029, "Caps Lock -> Escape")
+expect(KeyboardModifierProfile.macOSDefault.buildHidutilMappings().isEmpty, "Default keyboard profile emits empty hidutil array")
+
+// ASUS ROG Strix Scope keyboard battery reply: 12 01 00 00 00 50 00 00 01 -> 80% charging
+let asusKbRx: [UInt8] = [0x12, 0x01, 0x00, 0x00, 0x00, 0x50, 0x00, 0x00, 0x01, 0x00]
+let asusKbParsed = AsusRogProtocol.parseKeyboardBatteryReply(asusKbRx)
+expect(asusKbParsed?.percent == 80 && asusKbParsed?.chargeState == .charging, "ASUS ROG keyboard 0x12 0x01 80% charging")
+
+// Backward-compatible AppPreferences decode (old v2.x JSON without keyboardModifiersByDeviceKey)
+let oldPrefsJson = """
+{"perMouseProfilesEnabled":true,"profilesByDeviceKey":{}}
+""".data(using: .utf8)!
+let decodedPrefs = try? JSONDecoder().decode(AppPreferences.self, from: oldPrefsJson)
+expect(decodedPrefs != nil && decodedPrefs!.keyboardModifiersByDeviceKey.isEmpty && decodedPrefs!.perMouseProfilesEnabled == true, "AppPreferences backward-compatible decode")
+
+expect(MouseVendorCatalog.brandName(vid: 0x19F5, manufacturer: "") == "NuPhy", "Keyboard brand NuPhy")
+expect(MouseVendorCatalog.brandName(vid: 0x31E3, manufacturer: "") == "Wooting", "Keyboard brand Wooting")
+expect(MouseVendorCatalog.brandName(vid: 0x0853, manufacturer: "") == "HHKB / Topre (PFU)", "Keyboard brand HHKB")
+expect(MouseVendorCatalog.brandName(vid: 0xFEED, manufacturer: "") == "QMK / VIA 客制化键盘", "Keyboard brand QMK/VIA")
+
 print("Tests finished: \(passed) passed, \(failed) failed")
 if failed > 0 { exit(1) }

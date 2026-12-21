@@ -1396,6 +1396,45 @@ public enum AsusRogProtocol {
             rawHex: HexUtil.format(Array(body.prefix(11)))
         )
     }
+
+    public static func makeKeyboardBatteryQuery(reportID: UInt8 = 0) -> [UInt8] {
+        var f = [UInt8](repeating: 0, count: reportLength)
+        if reportID == 0 {
+            f[0] = 0x12
+            f[1] = 0x01
+        } else {
+            f[0] = reportID
+            f[1] = 0x12
+            f[2] = 0x01
+        }
+        return f
+    }
+
+    /// ASUS ROG wireless keyboard `0x12 0x01` reply (verified on ROG Strix Scope RX TKL Wireless):
+    /// Without leading reportID: `body[0]=0x12, body[1]=0x01, body[5]=percent, body[8]=charging`.
+    public static func parseKeyboardBatteryReply(_ raw: [UInt8]) -> BatteryReading? {
+        guard !isWakeRefusal(raw), raw.count >= 9 else { return nil }
+        let body: [UInt8]
+        if raw[0] == 0x12 && raw[1] == 0x01 {
+            body = raw
+        } else if raw.count >= 10 && raw[1] == 0x12 && raw[2] == 0x01 {
+            body = Array(raw.dropFirst())
+        } else {
+            return nil
+        }
+        if body[5] == 0xFF && body.count > 6 && body[6] == 0xAA { return nil }
+        let pct = Int(body[5])
+        let charging = body[8] > 0
+        guard (0...100).contains(pct), !(pct == 0 && !charging) else { return nil }
+        let state: ChargeState = charging ? (pct >= 100 ? .full : .charging) : (pct <= 15 ? .lowDischarging : .discharging)
+        return BatteryReading(
+            percent: pct,
+            chargeState: state,
+            rawStatus: Int(body[8]),
+            source: "ASUS ROG Keyboard HID (0x12 0x01)",
+            rawHex: HexUtil.format(Array(body.prefix(10)))
+        )
+    }
 }
 
 /// Public Corsair Slipstream / Bragi wireless mouse protocol (`VID 0x1B1C`: Dark Core / M65 / M75 / Scimitar / Harpoon / Ironclaw / Katar).

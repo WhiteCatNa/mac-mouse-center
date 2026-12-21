@@ -1,26 +1,32 @@
-# Mac Mouse Center（鼠标控制台）
+# Mac Mouse Center（外设控制台 — 全品牌鼠标与键盘）
 
 [![macOS 13.0+](https://img.shields.io/badge/macOS-13.0%2B-007AFF?logo=apple&logoColor=white)](https://github.com/WhiteCatNa/mac-mouse-center)
 [![Universal Binary](https://img.shields.io/badge/Arch-Apple%20Silicon%20%2B%20Intel-34C759)](https://github.com/WhiteCatNa/mac-mouse-center/releases)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20(Pure%20Swift)-FF9500)](https://github.com/WhiteCatNa/mac-mouse-center)
 [![License: MIT](https://img.shields.io/badge/License-MIT-5856D6)](LICENSE)
 
-> **Native macOS Universal Mouse Control Center** — Zero third-party dependencies, Apple System Settings aesthetic, supporting **ALL external USB / 2.4G / Bluetooth & BLE mice** with native hardware protocols for 12+ major brands, independent mouse-only wheel reversal, 120Hz smooth scrolling, global side-button remapping, per-mouse feel profiles, battery history curves, and a full CLI.
+> **Native macOS Universal Mouse & Keyboard Control Center (`v3.0`)** — Zero third-party dependencies, Apple System Settings aesthetic, supporting **ALL external USB / 2.4G / Bluetooth & BLE mice and keyboards** with native hardware protocols for 12+ major brands, per-keyboard Windows Alt↔Command & Caps Lock kernel remapping (`hidutil`), independent mouse-only wheel reversal, 120Hz smooth scrolling, global side-button remapping, per-mouse feel profiles, battery history curves, and a full CLI.
 
-一款**零第三方依赖**的 macOS 原生全品牌鼠标控制中心与命令行工具（Swift / SwiftUI / IOKit / CoreGraphics），采用苹果原生系统设置 + 控制中心设计语言，无需安装各品牌臃肿的 Windows 驱动或 Electron 后台，即可一站式管理 macOS 上的**任意外接鼠标**。
+一款**零第三方依赖**的 macOS 原生全品牌**鼠标 + 键盘**外设控制中心与命令行工具（Swift / SwiftUI / IOKit / CoreGraphics），采用苹果原生系统设置 + 控制中心设计语言，无需安装各品牌臃肿驱动，即可一站式管理 macOS 上的**任意外接鼠标与键盘**。
 
 ---
 
 ## 核心特性
 
-### 1. 全品牌鼠标 100% 通用增强（任意 USB / 2.4G / 蓝牙鼠标）
+### 1. 全品牌外接键盘 100% 通用支持（`v3.0` 新增，零辅助功能权限）
+- **按设备独立的 Windows 键盘布局（互换 `Alt ↔ Command`）**：基于 macOS 原生内核级 `hidutil UserKeyMapping` 按键盘 `VID:PID` 精确生效，**只改外接键盘，完全不影响 MacBook 内置键盘**，开机与蓝牙重连自动恢复。
+- **Caps Lock 键自由重映射**：一键切换为 `Control (⌃)` / `Escape (⎋)` / `禁用防误触` / `默认大小写锁定`。
+- **突破系统上限的打字响应速度**：支持 `KeyRepeat = 1`（极速连击）、`InitialKeyRepeat = 10`（极短延迟）、关闭长按字母重音弹窗（长按连续输入）与 `F1–F12` 标准功能键开关。
+- **多品牌无线键盘电量**：支持 Apple Magic Keyboard、蓝牙 / BLE GATT 键盘、罗技 HID++ 2.0（MX Keys / G915）、雷蛇（BlackWidow / DeathStalker）、华硕 ROG（Strix Scope `0x12 0x01`）、海盗船 Bragi（K57 / K65 PLUS），内置 60+ 键鼠厂商识别（Keychron / NuPhy / Wooting / HHKB / Akko / RK / 狼蛛 / 联想 / 洛斐 / QMK 等）。
+
+### 2. 全品牌鼠标 100% 通用增强（任意 USB / 2.4G / 蓝牙鼠标）
 - **仅反转外接鼠标滚轮（触控板不受影响）**：精确识别离散物理滚轮事件，让 Mac 触控板保持自然滚动，外接鼠标保持传统方向。
 - **120Hz 平滑滚动（Mos 风格）**：将分段式滚轮平滑转换为 120Hz 指数缓动连续滚动，支持 `0.5x–4.0x` 步进倍率调节。
 - **侧键（Button 4/5）与中键（Button 3）全局映射**：支持映射为 `后退 ⌘[`（适配访达/浏览器）、`前进 ⌘]`、`调度中心`、`左/右切桌面`、`复制 ⌘C`、`粘贴 ⌘V`、`区域截屏 ⇧⌘4`、`显示桌面`。
 - **多鼠标独立手感记忆**：按鼠标型号（含 BLE 独立 MAC 地址）自动保存与切换指针速度、**关闭 macOS 指针加速（原始 1:1 线性手感）**、滚轮速度、双击间隔、左右主按键。
 - **电量走势曲线、续航估算与原生系统通知**：本地记录电量变化曲线（Apple 电池设置风格折线图），结合实测耗电率或回报率基线估算续航，支持自定义阈值（`15% / 20% / 25% / 30%`）低电提醒与充满拔线通知，菜单栏常驻实时电量（低电变红、充电绿色闪电）。
 
-### 2. 多品牌原生硬件协议支持（12+ 协议家族，免官方驱动）
+### 3. 多品牌原生硬件协议支持（12+ 协议家族，免官方驱动）
 
 | 品牌 / 生态 | 覆盖型号 / VID | 连接方式 | 原生支持能力 |
 |---|---|---|---|
@@ -81,11 +87,17 @@ cd mac-mouse-center
 ## 命令行工具（CLI）
 
 ```bash
-# 扫描所有已连接鼠标（USB / 2.4G / 蓝牙 BLE）
+# 扫描所有已连接鼠标与键盘（支持 --mice-only / --keyboards-only / --xiaomi-only）
 xiaomi-mouse
+xiaomi-mouse --keyboards-only
 xiaomi-mouse -v
 xiaomi-mouse --json
 xiaomi-mouse watch --interval 5
+
+# 全品牌外接键盘键位与打字速度调参（免辅助功能权限，按键盘 VID:PID 独立生效）
+xiaomi-mouse keyboard-settings
+xiaomi-mouse set-keyboard --swap-alt-cmd on --caps escape --repeat 2 --delay 15
+xiaomi-mouse set-keyboard --reset
 
 # 电量历史记录与续航估算
 xiaomi-mouse battery-history

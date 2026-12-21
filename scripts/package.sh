@@ -101,7 +101,7 @@ mkdir -p "$DMG_STAGE"
 ditto "$APP_OUT" "$DMG_STAGE/$APP_NAME"
 ln -s /Applications "$DMG_STAGE/Applications"
 cat <<'EOF' > "$DMG_STAGE/使用说明.txt"
-鼠标控制台（Mac Mouse Center v2.2）macOS 通用版（支持 Apple Silicon & Intel，macOS 13+）
+外设控制台（Mac Mouse & Keyboard Center v3.0）macOS 通用版（支持 Apple Silicon & Intel，macOS 13+）
 
 安装方法：
 1. 将左侧 XiaomiMouseBar.app 拖到右侧 Applications（应用程序）文件夹。
@@ -114,14 +114,17 @@ cat <<'EOF' > "$DMG_STAGE/使用说明.txt"
   # 可选建软链到 PATH：
   ln -sf /Applications/XiaomiMouseBar.app/Contents/MacOS/xiaomi-mouse ~/.local/bin/xiaomi-mouse
 
-核心功能与全品牌兼容能力：
-- 全品牌所有鼠标（USB 有线 / 2.4G / 蓝牙与 BLE，内置 50+ 厂商识别）：
+核心功能与全品牌鼠标/键盘兼容能力：
+- 全品牌所有外接键盘（USB / 2.4G / 蓝牙，内置 60+ 厂商识别）：
+  • 按键盘独立的 Windows 布局（互换 Alt↔Command，不影响 MacBook 内置键盘）
+  • Caps Lock 重映射（Control ⌃ / Escape ⎋ / 禁用），基于 macOS 原生 hidutil 免权限内核级生效
+  • 极速按键重复速度、重复前延迟、长按连续输入、F1–F12 标准功能键切换
+- 全品牌所有鼠标（USB 有线 / 2.4G / 蓝牙与 BLE）：
   • 仅反转外接鼠标滚轮（触控板保持自然滚动）+ 120Hz 平滑滚动 + 步进倍率
   • 侧键/中键全局映射（⌘[/⌘]/调度中心/切桌面/复制/粘贴/截屏/显示桌面）
-  • 多鼠标独立手感记忆（切鼠标或插拔自动套用专属指针速度/关闭加速/滚轮速度）
-  • 电量走势曲线、续航估算与低电/充满 macOS 系统通知
+  • 多鼠标独立手感记忆、电量走势曲线、续航估算与低电/充满 macOS 系统通知
 - 板载读写品牌：小米 X1/X2（含指示灯色与按键映射）、狼蛛 AULA SC580 三模、小米电竞鼠标 2、罗技 HID++ 2.0、雷蛇 OpenRazer
-- 无线电量品牌：华硕 ASUS ROG/TUF、海盗船 Corsair Bragi、HyperX NGENUITY、赛睿 SteelSeries、CompX 全家桶（VGN/VXE/ATK/迈从/Pulsar/Hitscan/Lamzu/G-Wolves/WLmouse）、Apple Magic Mouse 及所有蓝牙/BLE 鼠标
+- 无线电量品牌：华硕 ASUS ROG/TUF（鼠标+键盘）、海盗船 Corsair Bragi、HyperX NGENUITY、赛睿 SteelSeries、CompX 全家桶（VGN/VXE/ATK/迈从/Pulsar/Hitscan/Lamzu/G-Wolves/WLmouse）、Apple Magic Mouse/Keyboard 及所有蓝牙/BLE 外设
 - 开源仓库：https://github.com/WhiteCatNa/mac-mouse-center (MIT License)
 - 小米电竞鼠标 2 (2717:5110/5111)：电量/充电/温度/固件/序列号 + 板载读写（回报率/DPI/Motion Sync）
 - 罗技 HID++ 2.0 (0x046D) & 雷蛇 Razer (0x1532)：电量/充电 + 板载 DPI 与回报率读写

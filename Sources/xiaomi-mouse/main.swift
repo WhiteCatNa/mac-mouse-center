@@ -3,8 +3,8 @@ import XiaomiMouseCore
 import XiaomiMouseSystem
 
 enum Command {
-    case scan(json: Bool, verbose: Bool, xiaomiOnly: Bool)
-    case watch(interval: Int, verbose: Bool, xiaomiOnly: Bool)
+    case scan(json: Bool, verbose: Bool, xiaomiOnly: Bool, filter: DeviceScanFilter)
+    case watch(interval: Int, verbose: Bool, xiaomiOnly: Bool, filter: DeviceScanFilter)
     case listen(seconds: Int, all: Bool)
     case diffListen(seconds: Int)
     case probeExperimental(confirmed: Bool, json: Bool)
@@ -20,6 +20,8 @@ enum Command {
     case batteryHistory(vid: Int?, pid: Int?, json: Bool)
     case systemSettings(json: Bool)
     case setSystem(speed: Double?, linear: Bool?, scroll: Double?, doubleClick: Double?, swapButtons: Bool?, reset: Bool, json: Bool)
+    case keyboardSettings(vid: Int?, pid: Int?, json: Bool)
+    case setKeyboard(swapAltCmd: Bool?, caps: CapsLockAction?, repeatRate: Int?, delay: Int?, holdRepeat: Bool?, fnStandard: Bool?, reset: Bool, vid: Int?, pid: Int?, json: Bool)
     case error(String)
     case help
 }
@@ -84,10 +86,26 @@ func parseOnboardButtonAction(_ raw: String) -> (actionType: UInt8, code1: UInt8
     }
 }
 
+func parseCapsAction(_ raw: String) -> CapsLockAction? {
+    switch raw.lowercased() {
+    case "default", "caps", "capslock", "默认": return .defaultAction
+    case "control", "ctrl", "ctl": return .control
+    case "escape", "esc": return .escape
+    case "disable", "disabled", "off", "none", "禁用": return .disabled
+    default: return nil
+    }
+}
+
+func parseScanFilter(_ args: [String]) -> DeviceScanFilter {
+    if args.contains("--mice-only") || args.contains("--mouse-only") { return .miceOnly }
+    if args.contains("--keyboards-only") || args.contains("--keyboard-only") { return .keyboardsOnly }
+    return .all
+}
+
 func parseArgs(_ args: [String]) -> Command {
     var rest = Array(args.dropFirst())
     if rest.isEmpty {
-        return .scan(json: false, verbose: false, xiaomiOnly: false)
+        return .scan(json: false, verbose: false, xiaomiOnly: false, filter: .all)
     }
     let first = rest[0]
     switch first {
@@ -98,10 +116,11 @@ func parseArgs(_ args: [String]) -> Command {
         return .scan(
             json: rest.contains("--json"),
             verbose: rest.contains("-v") || rest.contains("--verbose"),
-            xiaomiOnly: rest.contains("--xiaomi-only")
+            xiaomiOnly: rest.contains("--xiaomi-only"),
+            filter: parseScanFilter(rest)
         )
     case "json", "--json":
-        return .scan(json: true, verbose: true, xiaomiOnly: rest.contains("--xiaomi-only"))
+        return .scan(json: true, verbose: true, xiaomiOnly: rest.contains("--xiaomi-only"), filter: parseScanFilter(rest))
     case "watch":
         rest.removeFirst()
         var interval = 5
@@ -111,7 +130,8 @@ func parseArgs(_ args: [String]) -> Command {
         return .watch(
             interval: interval,
             verbose: rest.contains("-v") || rest.contains("--verbose"),
-            xiaomiOnly: rest.contains("--xiaomi-only")
+            xiaomiOnly: rest.contains("--xiaomi-only"),
+            filter: parseScanFilter(rest)
         )
     case "listen":
         rest.removeFirst()
@@ -275,10 +295,41 @@ func parseArgs(_ args: [String]) -> Command {
             return .error("用法: xiaomi-mouse set-system [--speed <0..3>] [--linear <on|off>] [--scroll <0..1>] [--double-click <0.2..1.0>] [--handed <right|left>] [--reset]")
         }
         return .setSystem(speed: speed, linear: linear, scroll: scroll, doubleClick: dbl, swapButtons: swap, reset: reset, json: rest.contains("--json"))
+    case "keyboard-settings", "kb":
+        rest.removeFirst()
+        return .keyboardSettings(
+            vid: optionValue(rest, "--vid").flatMap(parseHexOrInt),
+            pid: optionValue(rest, "--pid").flatMap(parseHexOrInt),
+            json: rest.contains("--json")
+        )
+    case "set-keyboard", "set-kb":
+        rest.removeFirst()
+        let reset = rest.contains("--reset")
+        let swapAltCmd = optionValue(rest, "--swap-alt-cmd").flatMap(parseOnOff)
+        let caps = optionValue(rest, "--caps").flatMap(parseCapsAction)
+        let rep = optionValue(rest, "--repeat").flatMap(Int.init)
+        let del = optionValue(rest, "--delay").flatMap(Int.init)
+        let hold = optionValue(rest, "--hold-repeat").flatMap(parseOnOff)
+        let fn = optionValue(rest, "--fn-standard").flatMap(parseOnOff)
+        if !reset && swapAltCmd == nil && caps == nil && rep == nil && del == nil && hold == nil && fn == nil {
+            return .error("用法: xiaomi-mouse set-keyboard [--swap-alt-cmd <on|off>] [--caps <default|control|escape|disable>] [--repeat <1..12>] [--delay <10..68>] [--hold-repeat <on|off>] [--fn-standard <on|off>] [--reset]")
+        }
+        return .setKeyboard(
+            swapAltCmd: swapAltCmd,
+            caps: caps,
+            repeatRate: rep,
+            delay: del,
+            holdRepeat: hold,
+            fnStandard: fn,
+            reset: reset,
+            vid: optionValue(rest, "--vid").flatMap(parseHexOrInt),
+            pid: optionValue(rest, "--pid").flatMap(parseHexOrInt),
+            json: rest.contains("--json")
+        )
     default:
         let isJson = rest.contains("--json")
         let isVerbose = rest.contains("-v") || rest.contains("--verbose")
-        return .scan(json: isJson, verbose: isVerbose, xiaomiOnly: rest.contains("--xiaomi-only"))
+        return .scan(json: isJson, verbose: isVerbose, xiaomiOnly: rest.contains("--xiaomi-only"), filter: parseScanFilter(rest))
     }
 }
 
@@ -318,13 +369,13 @@ func handleSettingsResult(_ result: Result<MouseSettings, SettingsError>, device
 
 func printHelp() {
     print("""
-    xiaomi-mouse — macOS 全品牌鼠标监控与参数配置工具（原生零依赖）
+    xiaomi-mouse — macOS 全品牌鼠标与键盘外设监控与配置工具（原生零依赖）
 
-    设备扫描与监听（支持所有 USB / 2.4G / 蓝牙鼠标）:
-      xiaomi-mouse [scan] [--xiaomi-only] [-v|--verbose] [--json]
-          扫描所有外接鼠标（自动识别 40+ 品牌、电量、轮询率、固件、HID 接口）。
+    设备扫描与监听（支持所有 USB / 2.4G / 蓝牙鼠标与键盘）:
+      xiaomi-mouse [scan] [--mice-only|--keyboards-only|--xiaomi-only] [-v|--verbose] [--json]
+          扫描所有外接鼠标与键盘（自动识别 60+ 品牌、电量、回报率、固件、HID 接口）。
 
-      xiaomi-mouse watch [--interval 秒] [--xiaomi-only] [-v]
+      xiaomi-mouse watch [--interval 秒] [--mice-only|--keyboards-only] [-v]
           持续轮询刷新（默认 5 秒一次，Ctrl+C 退出）。
 
       xiaomi-mouse listen [--seconds 秒] [--all]
@@ -355,6 +406,12 @@ func printHelp() {
       xiaomi-mouse set-sleep [--on|--off] [--seconds <10..3600>]
       xiaomi-mouse set-sensor [--lod <1|2>] [--motion-sync <on|off>] [--angle-snap <on|off>] [--ripple <on|off>]
 
+    通用系统级键盘键位与手感调参（100% 适用于所有外接键盘，免辅助功能权限）:
+      xiaomi-mouse keyboard-settings [--vid 0x.... --pid 0x....] [--json]
+      xiaomi-mouse set-keyboard [--swap-alt-cmd <on|off>] [--caps <default|control|escape|disable>]
+                                [--repeat <1..12>] [--delay <10..68>]
+                                [--hold-repeat <on|off>] [--fn-standard <on|off>] [--reset]
+
     电量历史记录与续航估算:
       xiaomi-mouse battery-history [--vid 0x.... --pid 0x....] [--json]
     """)
@@ -367,8 +424,8 @@ case .help:
 case .error(let msg):
     fputs("\(msg)\n", stderr)
     exit(2)
-case .scan(let json, let verbose, let xiaomiOnly):
-    let res = SystemScanner.scan(includeExperimentalProbe: false, xiaomiOnly: xiaomiOnly)
+case .scan(let json, let verbose, let xiaomiOnly, let filter):
+    let res = SystemScanner.scan(includeExperimentalProbe: false, xiaomiOnly: xiaomiOnly, filter: filter)
     for dev in res.devices {
         if let batt = dev.battery, let pct = batt.percent {
             let isCharging = (batt.chargeState == .charging || batt.chargeState == .full)
@@ -387,10 +444,10 @@ case .scan(let json, let verbose, let xiaomiOnly):
     } else {
         print(TextFormatter.render(res, verbose: verbose))
     }
-case .watch(let interval, let verbose, let xiaomiOnly):
+case .watch(let interval, let verbose, let xiaomiOnly, let filter):
     print("进入监控模式（每 \(interval) 秒刷新，按 Ctrl+C 停止）...")
     while true {
-        let res = SystemScanner.scan(includeExperimentalProbe: false, xiaomiOnly: xiaomiOnly)
+        let res = SystemScanner.scan(includeExperimentalProbe: false, xiaomiOnly: xiaomiOnly, filter: filter)
         print("\u{001B}[2J\u{001B}[H", terminator: "")
         print(TextFormatter.render(res, verbose: verbose))
         fflush(stdout)
@@ -453,6 +510,72 @@ case .setSystem(let speed, let linear, let scroll, let dbl, let swap, let reset,
         print("✓ macOS 系统鼠标参数已实时生效")
         print("")
         print(TextFormatter.renderSystemSettings(cur))
+    }
+case .keyboardSettings(let vid, let pid, let json):
+    let scanRes = SystemScanner.scan(includeExperimentalProbe: false, filter: .keyboardsOnly)
+    let kb = (vid != nil && pid != nil)
+        ? scanRes.devices.first(where: { $0.vid == vid && $0.pid == pid })
+        : scanRes.devices.first
+    let prefs = AppPreferencesStore.load()
+    let key = kb.map { BatteryHistoryStore.deviceKey(vid: $0.vid, pid: $0.pid, fallbackID: $0.serialNumber ?? $0.displayName) }
+    let mod = key.flatMap { prefs.keyboardModifiersByDeviceKey[$0] } ?? .macOSDefault
+    let sys = SystemKeyboardPrefs.readSystem()
+    if json {
+        struct KBOut: Encodable {
+            let device: String?
+            let modifiers: KeyboardModifierProfile
+            let system: SystemKeyboardSettings
+        }
+        printEncodableJson(KBOut(device: kb?.displayName, modifiers: mod, system: sys))
+    } else {
+        print(TextFormatter.renderKeyboardSettings(sys, modifiers: mod, deviceName: kb?.displayName))
+    }
+case .setKeyboard(let swapAltCmd, let caps, let repeatRate, let delay, let holdRepeat, let fnStandard, let reset, let vid, let pid, let json):
+    let scanRes = SystemScanner.scan(includeExperimentalProbe: false, filter: .keyboardsOnly)
+    let kb = (vid != nil && pid != nil)
+        ? scanRes.devices.first(where: { $0.vid == vid && $0.pid == pid })
+        : scanRes.devices.first
+    var prefs = AppPreferencesStore.load()
+    let targetVid = vid ?? kb?.vid
+    let targetPid = pid ?? kb?.pid
+    let key = kb.map { BatteryHistoryStore.deviceKey(vid: $0.vid, pid: $0.pid, fallbackID: $0.serialNumber ?? $0.displayName) }
+        ?? ((targetVid != nil && targetPid != nil) ? BatteryHistoryStore.deviceKey(vid: targetVid!, pid: targetPid!) : "GLOBAL_KB")
+    var mod = prefs.keyboardModifiersByDeviceKey[key] ?? .macOSDefault
+    var sys = SystemKeyboardPrefs.readSystem()
+
+    if reset {
+        mod = .macOSDefault
+        sys = SystemKeyboardPrefs.resetSystemDefaults()
+        prefs.keyboardModifiersByDeviceKey.removeValue(forKey: key)
+        _ = SystemKeyboardPrefs.applyModifierProfile(mod, vid: targetVid, pid: targetPid)
+    } else {
+        if let swapAltCmd { mod.swapOptionAndCommand = swapAltCmd }
+        if let caps { mod.capsLockAction = caps }
+        if swapAltCmd != nil || caps != nil {
+            if mod.isDefault {
+                prefs.keyboardModifiersByDeviceKey.removeValue(forKey: key)
+            } else {
+                prefs.keyboardModifiersByDeviceKey[key] = mod
+            }
+            _ = SystemKeyboardPrefs.applyModifierProfile(mod, vid: targetVid, pid: targetPid)
+        }
+        if let repeatRate { sys = SystemKeyboardPrefs.setKeyRepeat(repeatRate) }
+        if let delay { sys = SystemKeyboardPrefs.setInitialKeyRepeat(delay) }
+        if let holdRepeat { sys = SystemKeyboardPrefs.setPressAndHoldRepeat(holdRepeat) }
+        if let fnStandard { sys = SystemKeyboardPrefs.setFnStandardFunctionKeys(fnStandard) }
+    }
+    AppPreferencesStore.save(prefs)
+    if json {
+        struct KBOut: Encodable {
+            let device: String?
+            let modifiers: KeyboardModifierProfile
+            let system: SystemKeyboardSettings
+        }
+        printEncodableJson(KBOut(device: kb?.displayName, modifiers: mod, system: sys))
+    } else {
+        print("✓ macOS 键盘参数与键位映射已实时生效")
+        print("")
+        print(TextFormatter.renderKeyboardSettings(sys, modifiers: mod, deviceName: kb?.displayName))
     }
 case .settings(let vid, let pid, let json):
     guard let dev = resolveConfigurableDevice(vid: vid, pid: pid) else {

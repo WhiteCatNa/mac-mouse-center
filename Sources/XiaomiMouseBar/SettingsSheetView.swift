@@ -1091,9 +1091,9 @@ struct SupportedModelsView: View {
         VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("全品牌鼠标兼容说明")
+                    Text("全品牌鼠标与键盘兼容说明")
                         .font(.system(size: 15, weight: .semibold))
-                    Text("自动发现所有外接 USB / 2.4G / 蓝牙鼠标，按能力分级支持")
+                    Text("自动发现所有外接 USB / 2.4G / 蓝牙鼠标与键盘，按能力分级支持")
                         .font(.system(size: 11))
                         .foregroundColor(.secondary)
                 }
@@ -1125,8 +1125,8 @@ struct SupportedModelsView: View {
                         icon: "computermouse.fill",
                         top: Color(red: 0.72, green: 0.36, blue: 0.96),
                         bottom: Color(red: 0.56, green: 0.24, blue: 0.85),
-                        title: "第三层 · 全品牌鼠标 100% 通用增强",
-                        detail: "任意 USB / 2.4G / 蓝牙鼠标（内置 40+ 厂商识别）均支持：外接鼠标独立反转滚轮（不影响触控板）、120Hz 平滑滚动、侧键/中键全局映射（⌘[/⌘]/调度中心/切桌面/复制粘贴/截屏）、多鼠标独立手感记忆，以及系统指针速度、关闭加速、滚轮速度与双击间隔实时调节。"
+                        title: "第三层 · 全品牌鼠标与键盘 100% 通用增强",
+                        detail: "任意品牌鼠标（小米/狼蛛/联想/罗技/雷蛇等）：独立反转滚轮（不影响触控板）、120Hz 平滑滚动、侧键/中键全局映射、多鼠标独立手感记忆与关闭系统加速。\n任意品牌键盘（Keychron/NuPhy/Wooting/HHKB/Akko/RK/蓝牙机械键盘等）：按设备独立的 Windows 布局（互换 Alt↔⌘，不影响内置键盘）、Caps Lock 重映射为 Control/Escape、极速按键重复速度、关闭长按重音弹窗与 F1–F12 功能键切换。"
                     )
 
                     AppleSectionTitle(text: "已内置小米精确型号列表")
