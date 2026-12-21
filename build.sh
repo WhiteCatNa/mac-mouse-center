@@ -2,68 +2,75 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 BIN="$ROOT/bin"
-APP="$ROOT/XiaomiMouseBar.app"
+APP="$ROOT/MacMouseCenter.app"
 mkdir -p "$BIN"
 
-echo "[1/5] 编译 XiaomiMouseCore..."
+CORE_SOURCES=("$ROOT"/Sources/MacMouseCore/*.swift "$ROOT"/Sources/MacMouseCore/Protocols/*.swift)
+SYS_SOURCES=("$ROOT"/Sources/MacMouseSystem/*.swift "$ROOT"/Sources/MacMouseSystem/Drivers/*.swift)
+APP_SOURCES=("$ROOT"/Sources/MacMouseCenter/*.swift "$ROOT"/Sources/MacMouseCenter/Settings/*.swift)
+
+echo "[1/5] 编译 MacMouseCore..."
 swiftc -parse-as-library -emit-module -emit-library \
   -O \
-  -module-name XiaomiMouseCore \
-  -Xlinker -install_name -Xlinker "@rpath/libXiaomiMouseCore.dylib" \
-  -o "$BIN/libXiaomiMouseCore.dylib" \
-  -emit-module-path "$BIN/XiaomiMouseCore.swiftmodule" \
-  "$ROOT/Sources/XiaomiMouseCore/"*.swift
+  -module-name MacMouseCore \
+  -Xlinker -install_name -Xlinker "@rpath/libMacMouseCore.dylib" \
+  -o "$BIN/libMacMouseCore.dylib" \
+  -emit-module-path "$BIN/MacMouseCore.swiftmodule" \
+  "${CORE_SOURCES[@]}"
 
-echo "[2/5] 编译 XiaomiMouseSystem..."
+echo "[2/5] 编译 MacMouseSystem..."
 swiftc -parse-as-library -emit-module -emit-library \
   -O \
-  -module-name XiaomiMouseSystem \
-  -I "$BIN" -L "$BIN" -lXiaomiMouseCore \
-  -Xlinker -install_name -Xlinker "@rpath/libXiaomiMouseSystem.dylib" \
-  -framework IOKit -framework Foundation -framework CoreGraphics -framework ApplicationServices \
-  -o "$BIN/libXiaomiMouseSystem.dylib" \
-  -emit-module-path "$BIN/XiaomiMouseSystem.swiftmodule" \
-  "$ROOT/Sources/XiaomiMouseSystem/"*.swift
+  -module-name MacMouseSystem \
+  -I "$BIN" -L "$BIN" -lMacMouseCore \
+  -Xlinker -install_name -Xlinker "@rpath/libMacMouseSystem.dylib" \
+  -framework IOKit -framework Foundation -framework CoreGraphics -framework ApplicationServices -framework AppKit \
+  -o "$BIN/libMacMouseSystem.dylib" \
+  -emit-module-path "$BIN/MacMouseSystem.swiftmodule" \
+  "${SYS_SOURCES[@]}"
 
-echo "[3/5] 运行单元测试..."
+echo "[3/5] 运行 Core + System Mock 全量测试..."
 swiftc \
-  -I "$BIN" -L "$BIN" -lXiaomiMouseCore \
+  -I "$BIN" -L "$BIN" -lMacMouseCore -lMacMouseSystem \
   -Xlinker -rpath -Xlinker "@executable_path" \
-  -o "$BIN/xiaomi-mouse-tests" \
+  -framework IOKit -framework Foundation -framework CoreGraphics -framework ApplicationServices -framework AppKit \
+  -o "$BIN/mac-mouse-tests" \
   "$ROOT/Tests/main.swift"
-"$BIN/xiaomi-mouse-tests"
+"$BIN/mac-mouse-tests"
 
-echo "[4/5] 编译 xiaomi-mouse CLI..."
+echo "[4/5] 编译 mac-mouse-center CLI..."
 swiftc \
   -O \
-  -I "$BIN" -L "$BIN" -lXiaomiMouseCore -lXiaomiMouseSystem \
+  -I "$BIN" -L "$BIN" -lMacMouseCore -lMacMouseSystem \
   -Xlinker -rpath -Xlinker "@executable_path" \
   -Xlinker -rpath -Xlinker "@executable_path/../Frameworks" \
-  -framework IOKit -framework Foundation -framework CoreGraphics -framework ApplicationServices \
-  -o "$BIN/xiaomi-mouse" \
-  "$ROOT/Sources/xiaomi-mouse/"*.swift
+  -framework IOKit -framework Foundation -framework CoreGraphics -framework ApplicationServices -framework AppKit \
+  -o "$BIN/mac-mouse-center" \
+  "$ROOT/Sources/mac-mouse-center/"*.swift
+ln -sf "mac-mouse-center" "$BIN/xiaomi-mouse"
 
-echo "[5/5] 打包并签名 XiaomiMouseBar.app..."
+echo "[5/5] 打包并签名 MacMouseCenter.app..."
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources"
-cp "$ROOT/Sources/XiaomiMouseBar/Info.plist" "$APP/Contents/Info.plist"
-if [[ -f "$ROOT/Sources/XiaomiMouseBar/AppIcon.icns" ]]; then
-  cp "$ROOT/Sources/XiaomiMouseBar/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+cp "$ROOT/Sources/MacMouseCenter/Info.plist" "$APP/Contents/Info.plist"
+if [[ -f "$ROOT/Sources/MacMouseCenter/AppIcon.icns" ]]; then
+  cp "$ROOT/Sources/MacMouseCenter/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 fi
-cp "$BIN/libXiaomiMouseCore.dylib" "$APP/Contents/Frameworks/"
-cp "$BIN/libXiaomiMouseSystem.dylib" "$APP/Contents/Frameworks/"
-cp "$BIN/xiaomi-mouse" "$APP/Contents/MacOS/xiaomi-mouse"
+cp "$BIN/libMacMouseCore.dylib" "$APP/Contents/Frameworks/"
+cp "$BIN/libMacMouseSystem.dylib" "$APP/Contents/Frameworks/"
+cp "$BIN/mac-mouse-center" "$APP/Contents/MacOS/mac-mouse-center"
+ln -sf "mac-mouse-center" "$APP/Contents/MacOS/xiaomi-mouse"
 
 swiftc \
   -O \
-  -I "$BIN" -L "$BIN" -lXiaomiMouseCore -lXiaomiMouseSystem \
+  -I "$BIN" -L "$BIN" -lMacMouseCore -lMacMouseSystem \
   -Xlinker -rpath -Xlinker "@executable_path/../Frameworks" \
   -framework AppKit -framework SwiftUI -framework IOKit -framework Foundation -framework UserNotifications \
-  -o "$APP/Contents/MacOS/XiaomiMouseBar" \
-  "$ROOT/Sources/XiaomiMouseBar/"*.swift
+  -o "$APP/Contents/MacOS/MacMouseCenter" \
+  "${APP_SOURCES[@]}"
 
 codesign --force --deep --sign - "$APP"
 
 echo "构建完成："
 echo "  菜单栏应用: $APP"
-echo "  命令行工具: $BIN/xiaomi-mouse"
+echo "  命令行工具: $BIN/mac-mouse-center (兼容别名: $BIN/xiaomi-mouse)"

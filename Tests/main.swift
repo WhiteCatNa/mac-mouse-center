@@ -1,5 +1,6 @@
 import Foundation
-import XiaomiMouseCore
+import MacMouseCore
+import MacMouseSystem
 
 var passed = 0
 var failed = 0
@@ -495,6 +496,182 @@ expect(
     ) == .mouse,
     "Razer gaming mouse with if1 macro keyboard stays mouse"
 )
+
+// 19. Declarative JSON Protocol v2 (checksums, bitmask, u16 tenths, mV curve, schema validation)
+let sum16Rule = CustomProtocolRule(
+    id: "test_sum16", name: "Sum16 Test", vidHex: "0x2717", pidHex: "0x50A5", usagePageHex: "0xFFFF",
+    reportType: "feature", reportID: 0, reportLength: 64, queryHex: "00 08 81 01 02 00",
+    checksumType: "sum16_le", checksumRange: [0, 61], checksumOffset: 62,
+    matchOffset: 0, matchValueHex: "0x01", percentOffset: 6, percentEncoding: "u8"
+)
+let builtSum16 = sum16Rule.buildQueryFrame()
+expect(builtSum16.count == 64 && builtSum16[62] == 0x8C && builtSum16[63] == 0x00, "JSON v2 sum16_le checksum computed accurately")
+expect(sum16Rule.validate().isEmpty, "Valid v2 rule passes schema validator")
+
+let compxRule = CustomProtocolRule(
+    id: "test_compx", name: "CompX v2", vidHex: "0x3554", pidHex: "0xF5D5", usagePageHex: "0xFF02",
+    reportType: "output_input", reportID: 8, reportLength: 17, queryHex: "08 04",
+    checksumType: "compx_0x55", checksumRange: [0, 15], checksumOffset: 16,
+    matchOffset: 1, matchValueHex: "0x04", percentOffset: 6, percentEncoding: "u8_mask", percentMask: 0x7F,
+    chargeStateOffset: 6, chargingBitMask: 0x80
+)
+let builtCompx = compxRule.buildQueryFrame()
+expect(builtCompx.count == 17 && builtCompx[16] == UInt8((0x55 - 0x0C) & 0xFF), "JSON v2 compx_0x55 checksum computed")
+let parsedBitmask = compxRule.parseReply([0x08, 0x04, 0, 0, 0, 0, 0x80 | 78, 0])
+expect(parsedBitmask?.percent == 78 && parsedBitmask?.chargeState == .charging, "JSON v2 u8_mask + chargingBitMask extracts 78% charging")
+
+let tenthsRule = CustomProtocolRule(
+    id: "test_tenths", name: "Tenths", vidHex: "0x1B1C", pidHex: "0x1B99", usagePageHex: "0xFF42",
+    reportType: "output_input", reportID: 0, reportLength: 16, queryHex: "08 02 0F",
+    percentOffset: 3, percentEncoding: "u16_le_tenths"
+)
+let parsedTenths = tenthsRule.parseReply([0x01, 0x02, 0x00, 0x26, 0x02, 0x00])
+expect(parsedTenths?.percent == 55, "JSON v2 u16_le_tenths parses 550 -> 55%")
+
+let mvRule = CustomProtocolRule(
+    id: "test_mv", name: "LiPo mV", vidHex: "0x1234", pidHex: "0x5678", usagePageHex: "0xFF00",
+    reportType: "feature", reportID: 0, reportLength: 16, queryHex: "01",
+    percentOffset: 2, percentEncoding: "mv_u16_le"
+)
+// 3980 mV = 0x0F8C -> LE [0x8C, 0x0F] -> 80%
+let parsedMv = mvRule.parseReply([0x01, 0x00, 0x8C, 0x0F, 0x00])
+expect(parsedMv?.percent == 80, "JSON v2 mv_u16_le 3980mV -> 80%")
+
+let badRule = CustomProtocolRule(
+    id: "", name: "Bad", vidHex: "ZZ", pidHex: "0x01", usagePageHex: "0xFF00",
+    reportType: "invalid", reportID: 999, reportLength: 4, queryHex: "",
+    checksumType: "unknown_algo", percentOffset: 10
+)
+expect(badRule.validate().count >= 5, "Schema validator catches invalid fields")
+
+// 20. Per-App Exclusion List & Localization (L10n)
+let enhExcl = EventEnhancementSettings(reverseMouseWheel: true, excludedAppBundleIDs: ["org.blenderfoundation.blender", "com.autodesk.AutoCAD"])
+expect(enhExcl.isAppExcluded("org.blenderfoundation.blender"), "Exact Bundle ID excluded")
+expect(enhExcl.isAppExcluded("COM.AUTODESK.AUTOCAD"), "Case-insensitive Bundle ID excluded")
+expect(!enhExcl.isAppExcluded("com.apple.Safari"), "Non-excluded app passes")
+
+MouseEventEngine.shared.setFrontmostBundleID("org.blenderfoundation.blender")
+_ = MouseEventEngine.shared.configure(EventEnhancementSettings(reverseMouseWheel: false, excludedAppBundleIDs: ["org.blenderfoundation.blender"]))
+expect(MouseEventEngine.shared.shouldBypassCurrentApp(), "MouseEventEngine bypasses excluded frontmost app")
+MouseEventEngine.shared.setFrontmostBundleID("com.apple.Finder")
+expect(!MouseEventEngine.shared.shouldBypassCurrentApp(), "MouseEventEngine active for non-excluded app")
+
+let savedLang = L10n.language
+L10n.language = .en
+expect(L10n.isEnglish && L10n.t("中文", "English") == "English", "L10n English mode")
+L10n.language = .zhHans
+expect(!L10n.isEnglish && L10n.t("中文", "English") == "中文", "L10n Simplified Chinese mode")
+L10n.language = savedLang
+
+// 21. System-Layer MockHidTransport + DriverRegistry Integration Tests
+let registry = DriverRegistry(drivers: DriverRegistry.builtInDrivers())
+expect(registry.drivers.count >= 9, "DriverRegistry ships 9+ modular brand drivers")
+
+// 21a. Mock ASUS ROG mouse with 0xFF 0xAA wake refusal on attempt 0 -> 53% on attempt 1
+let mockAsus = MockHidTransport(
+    vid: 0x0B05, pid: 0x1B2C, manufacturer: "ASUSTeK", product: "ROG Harpe II Ace",
+    interfaceInfo: HidInterfaceInfo(interfaceNumber: 2, primaryUsagePage: 0xFF00, primaryUsage: 0x01, maxInputSize: 64, maxOutputSize: 64, reportIDs: [3])
+)
+mockAsus.outputResponder = { _, _, callIdx in
+    if callIdx == 0 { return [0x03, 0xFF, 0xAA, 0x00, 0x00, 0x00] }
+    return [0x03, 0x12, 0x07, 0x00, 0x00, 0x35, 0x02, 0x14, 0xFD, 0x0E, 0x00, 0x00]
+}
+let asusRes = registry.queryFirstMatch(context: DriverQueryContext(
+    vid: 0x0B05, pid: 0x1B2C, category: .mouse, connection: .receiver24G,
+    manufacturer: "ASUSTeK", product: "ROG Harpe II Ace", transports: [mockAsus]
+))
+expect(asusRes?.battery?.percent == 53 && mockAsus.sentOutputReports.count == 2, "Mock ASUS ROG retries after FF AA wake refusal and reads 53%")
+
+// 21b. Mock Corsair Bragi double-read (level 550 tenths = 55% + charge status 1 = charging)
+let mockCorsair = MockHidTransport(
+    vid: 0x1B1C, pid: 0x1BA8, manufacturer: "Corsair", product: "Dark Core RGB PRO",
+    interfaceInfo: HidInterfaceInfo(interfaceNumber: 1, primaryUsagePage: 0xFF42, primaryUsage: 0x0001, maxInputSize: 64, maxOutputSize: 64)
+)
+mockCorsair.outputResponder = { _, tx, _ in
+    if tx.count > 2 && tx[2] == CorsairBragiProtocol.propBatteryLevel {
+        return [0x01, 0x02, 0x00, 0x26, 0x02, 0x00]
+    }
+    return [0x01, 0x02, 0x00, 0x01, 0x00, 0x00]
+}
+let corsairRes = registry.queryFirstMatch(context: DriverQueryContext(
+    vid: 0x1B1C, pid: 0x1BA8, category: .mouse, connection: .receiver24G,
+    manufacturer: "Corsair", product: "Dark Core RGB PRO", transports: [mockCorsair]
+))
+expect(corsairRes?.battery?.percent == 55 && corsairRes?.battery?.chargeState == .charging, "Mock Corsair Bragi double-read returns 55% charging")
+
+// 21c. Mock HyperX NGENUITY (47% discharging, 28C)
+let mockHyperX = MockHidTransport(
+    vid: 0x03F0, pid: 0x098F, manufacturer: "HP", product: "HyperX Pulsefire Haste 2 S",
+    interfaceInfo: HidInterfaceInfo(interfaceNumber: 2, primaryUsagePage: 0xFF90, primaryUsage: 0x0001, maxInputSize: 64, maxOutputSize: 64)
+)
+mockHyperX.outputResponder = { _, _, _ in
+    [0x51, 0x02, 0x2F, 0x00, 0x1C, 0x00, 0xE8, 0x0E]
+}
+let hxRes = registry.queryFirstMatch(context: DriverQueryContext(
+    vid: 0x03F0, pid: 0x098F, category: .mouse, connection: .receiver24G,
+    manufacturer: "HP", product: "HyperX Pulsefire Haste 2 S", transports: [mockHyperX]
+))
+expect(hxRes?.battery?.percent == 47 && hxRes?.battery?.temperatureC == 28, "Mock HyperX NGENUITY returns 47% & 28C")
+
+// 21d. Mock CompX / VGN / ATK (88% charging)
+let mockCompx = MockHidTransport(
+    vid: 0x3554, pid: 0xF5D5, manufacturer: "CompX", product: "VGN Dragonfly F1 Pro",
+    interfaceInfo: HidInterfaceInfo(interfaceNumber: 1, primaryUsagePage: 0xFF02, primaryUsage: 0x0001, maxInputSize: 17, maxOutputSize: 17, reportIDs: [8])
+)
+mockCompx.outputResponder = { _, _, _ in
+    var rx = [UInt8](repeating: 0, count: 17)
+    rx[0] = 0x08; rx[1] = 0x04; rx[6] = 88; rx[7] = 1
+    rx[16] = CompxVgnProtocol.checksum(rx)
+    return rx
+}
+let compxRes = registry.queryFirstMatch(context: DriverQueryContext(
+    vid: 0x3554, pid: 0xF5D5, category: .mouse, connection: .receiver24G,
+    manufacturer: "CompX", product: "VGN Dragonfly F1 Pro", transports: [mockCompx]
+))
+expect(compxRes?.battery?.percent == 88 && compxRes?.battery?.chargeState == .charging, "Mock CompX/VGN driver returns 88% charging")
+
+// 21e. Mock AULA SC580 (84% discharging + PAW3311 + 1600 DPI)
+let mockAula = MockHidTransport(
+    vid: 0x089D, pid: 0x062F, manufacturer: "AULA", product: "SC580",
+    interfaceInfo: HidInterfaceInfo(interfaceNumber: 1, primaryUsagePage: 0xFF02, primaryUsage: 0x0000, maxInputSize: 32, maxOutputSize: 32)
+)
+mockAula.outputResponder = { _, tx, _ in
+    if tx[0] == AulaSC580Protocol.cmdGetInfo {
+        var rx = [UInt8](repeating: 0, count: 32)
+        rx[0] = 0x30; rx[1] = 0x00; rx[2] = 0x01; rx[3] = 0x0B
+        rx[4] = 0x41; rx[5] = 0x55; rx[6] = 0x4C; rx[7] = 0x41
+        rx[8] = 0x04; rx[9] = 0x03; rx[10] = 0x11; rx[12] = 0x00; rx[13] = 84; rx[14] = 0x01
+        rx[31] = AulaSC580Protocol.checksum(rx)
+        return rx
+    }
+    var rx = [UInt8](repeating: 0, count: 32)
+    rx[0] = 0x13; rx[1] = 0x00; rx[2] = 0x01; rx[3] = 0x19
+    rx[4] = 0x16 // active stage 2 (index 1), 6 stages
+    let idx800 = UInt8(AulaSC580Protocol.dpiValueToIndex(800) ?? 15)
+    let idx1600 = UInt8(AulaSC580Protocol.dpiValueToIndex(1600) ?? 31)
+    rx[5] = idx800
+    rx[9] = idx1600
+    rx[13] = idx1600; rx[17] = idx1600; rx[21] = idx1600; rx[25] = idx1600
+    rx[31] = AulaSC580Protocol.checksum(rx)
+    return rx
+}
+let aulaRes = registry.queryFirstMatch(context: DriverQueryContext(
+    vid: 0x089D, pid: 0x062F, category: .mouse, connection: .receiver24G,
+    manufacturer: "AULA", product: "SC580", transports: [mockAula]
+))
+expect(aulaRes?.battery?.percent == 84 && aulaRes?.dpiX == 1600, "Mock AULA SC580 driver reads 84% & 1600 DPI")
+
+// 21f. Mock Custom JSON v2 plugin via DriverRegistry
+let mockCustom = MockHidTransport(
+    vid: 0x1234, pid: 0x5678, manufacturer: "CustomLab", product: "TestMouse",
+    interfaceInfo: HidInterfaceInfo(interfaceNumber: 0, primaryUsagePage: 0xFF00, primaryUsage: 0x01, maxFeatureSize: 16)
+)
+mockCustom.featureResponder = { _, _ in [0x01, 0x00, 0x8C, 0x0F, 0x00] }
+let customRes = registry.queryFirstMatch(context: DriverQueryContext(
+    vid: 0x1234, pid: 0x5678, category: .mouse, connection: .receiver24G,
+    manufacturer: "CustomLab", product: "TestMouse", transports: [mockCustom], customRules: [mvRule]
+))
+expect(customRes?.battery?.percent == 80, "Mock Custom JSON v2 driver reads 80% from mV curve")
 
 print("Tests finished: \(passed) passed, \(failed) failed")
 if failed > 0 { exit(1) }

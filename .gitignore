@@ -9,6 +9,7 @@
 .build-release/
 bin/
 dist/
+MacMouseCenter.app/
 XiaomiMouseBar.app/
 *.dSYM/
 *.dmg

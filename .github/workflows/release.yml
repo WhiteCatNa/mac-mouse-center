@@ -1,0 +1,41 @@
+name: Release macOS Universal
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run SwiftPM test suite
+        run: swift test
+
+      - name: Package Universal Binary DMG & ZIP
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          CLEAN_VER="${VERSION#v}"
+          VERSION="$CLEAN_VER" ./scripts/package.sh
+          codesign --verify --deep --strict MacMouseCenter.app
+          (cd dist && shasum -a 256 -c SHA256SUMS.txt)
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VER="${TAG#v}"
+          gh release create "$TAG" \
+            "dist/MacMouseCenter-${VER}-macos-universal.dmg" \
+            "dist/MacMouseCenter-${VER}-macos-universal.zip" \
+            "dist/SHA256SUMS.txt" \
+            --title "Mac Mouse & Keyboard Center ${TAG}" \
+            --generate-notes

@@ -14,14 +14,17 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Show Swift toolchain
-        run: swiftc --version
+        run: swift --version
 
-      - name: Build Universal Binary, run unit tests, and package artifacts
+      - name: Run SwiftPM build & Swift Testing suite
+        run: swift test
+
+      - name: Build Universal Binary, run full Core + System Mock tests, and package artifacts
         run: ./scripts/package.sh
 
       - name: Verify Universal Binary architectures & checksums
         run: |
-          lipo -info XiaomiMouseBar.app/Contents/MacOS/XiaomiMouseBar
-          lipo -info XiaomiMouseBar.app/Contents/MacOS/xiaomi-mouse
-          codesign --verify --deep --strict XiaomiMouseBar.app
+          lipo -info MacMouseCenter.app/Contents/MacOS/MacMouseCenter
+          lipo -info MacMouseCenter.app/Contents/MacOS/mac-mouse-center
+          codesign --verify --deep --strict MacMouseCenter.app
           (cd dist && shasum -a 256 -c SHA256SUMS.txt)
