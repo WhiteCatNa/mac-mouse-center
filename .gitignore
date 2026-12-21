@@ -1,0 +1,30 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Build & release outputs (attached to GitHub Releases instead of committed)
+.build/
+.build-release/
+bin/
+dist/
+XiaomiMouseBar.app/
+*.dSYM/
+*.dmg
+*.zip
+
+# Swift / Xcode
+.swiftpm/
+DerivedData/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+
+# Secrets & local config
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.mobileprovision
+*.log

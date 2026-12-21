@@ -1,0 +1,27 @@
+name: Build & Test macOS Universal
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Swift toolchain
+        run: swiftc --version
+
+      - name: Build Universal Binary, run unit tests, and package artifacts
+        run: ./scripts/package.sh
+
+      - name: Verify Universal Binary architectures & checksums
+        run: |
+          lipo -info XiaomiMouseBar.app/Contents/MacOS/XiaomiMouseBar
+          lipo -info XiaomiMouseBar.app/Contents/MacOS/xiaomi-mouse
+          codesign --verify --deep --strict XiaomiMouseBar.app
+          (cd dist && shasum -a 256 -c SHA256SUMS.txt)
