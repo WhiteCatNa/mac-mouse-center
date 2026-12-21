@@ -1,0 +1,30 @@
+name: "问题反馈 (Bug Report)"
+description: "反馈运行异常、识别问题或界面显示问题"
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: input
+    id: env
+    attributes:
+      label: macOS 版本与芯片架构 (macOS & Arch)
+      placeholder: "例如：macOS 15.2 / Apple M3 Pro"
+    validations:
+      required: true
+  - type: input
+    id: app_version
+    attributes:
+      label: 软件版本 (App Version)
+      placeholder: "例如：v3.0.0"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述与复现步骤 (Description & Steps)
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: "`xiaomi-mouse -v` 诊断输出（可选）"
+      render: text

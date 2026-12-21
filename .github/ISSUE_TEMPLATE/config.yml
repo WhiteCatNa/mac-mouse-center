@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: "协议开发文档 (Protocol Guide)"
+    url: https://github.com/WhiteCatNa/mac-mouse-center/blob/main/docs/protocol-guide.md
+    about: "查看已支持的 12+ 品牌 HID 协议帧格式与字节说明"
+  - name: "贡献指南 (Contributing Guide)"
+    url: https://github.com/WhiteCatNa/mac-mouse-center/blob/main/CONTRIBUTING.md
+    about: "了解如何通过 protocols.json 或 Swift PR 贡献新设备与新功能"

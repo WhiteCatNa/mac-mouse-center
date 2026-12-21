@@ -1,0 +1,47 @@
+name: "新鼠标 / 键盘型号适配 (New Device Support)"
+description: "提交你想支持的鼠标或键盘型号信息，欢迎开发者一起完善全品牌协议库"
+title: "[Device] 适配新外设："
+labels: ["enhancement", "device-support"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢提交新外设适配请求！提供准确的 `VID:PID` 与 `xiaomi-mouse -v` 输出能极大加快协议适配进度。
+  - type: input
+    id: model
+    attributes:
+      label: 品牌与具体型号 (Brand & Model)
+      placeholder: "例如：Keychron M3 Mini / 狼蛛 F75 / 罗技 G Pro X Superlight 2"
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: 设备类型 (Category)
+      options:
+        - 鼠标 (Mouse)
+        - 键盘 (Keyboard)
+        - 键鼠套装接收器 (Combo Receiver)
+    validations:
+      required: true
+  - type: checkboxes
+    id: connections
+    attributes:
+      label: 连接方式 (Connection Modes)
+      options:
+        - label: USB 有线 (USB Wired)
+        - label: 2.4G 无线接收器 (2.4GHz Dongle)
+        - label: 蓝牙 / BLE (Bluetooth)
+  - type: textarea
+    id: scan_output
+    attributes:
+      label: "`xiaomi-mouse -v` 扫描输出"
+      description: "请粘贴运行 `xiaomi-mouse -v` 的完整文本（不含隐私信息）"
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充信息（如协议文档、开源参考项目或 `diff-listen` 抓包结果）
+      placeholder: "如有参考的开源协议链接或插拔对比结果可贴在此处"

@@ -1,8 +1,10 @@
 # Mac Mouse Center（外设控制台 — 全品牌鼠标与键盘）
 
+[![Build & Test](https://github.com/WhiteCatNa/mac-mouse-center/actions/workflows/ci.yml/badge.svg)](https://github.com/WhiteCatNa/mac-mouse-center/actions/workflows/ci.yml)
 [![macOS 13.0+](https://img.shields.io/badge/macOS-13.0%2B-007AFF?logo=apple&logoColor=white)](https://github.com/WhiteCatNa/mac-mouse-center)
 [![Universal Binary](https://img.shields.io/badge/Arch-Apple%20Silicon%20%2B%20Intel-34C759)](https://github.com/WhiteCatNa/mac-mouse-center/releases)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20(Pure%20Swift)-FF9500)](https://github.com/WhiteCatNa/mac-mouse-center)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-5856D6)](LICENSE)
 
 > **Native macOS Universal Mouse & Keyboard Control Center (`v3.0`)** — Zero third-party dependencies, Apple System Settings aesthetic, supporting **ALL external USB / 2.4G / Bluetooth & BLE mice and keyboards** with native hardware protocols for 12+ major brands, per-keyboard Windows Alt↔Command & Caps Lock kernel remapping (`hidutil`), independent mouse-only wheel reversal, 120Hz smooth scrolling, global side-button remapping, per-mouse feel profiles, battery history curves, and a full CLI.
@@ -142,7 +144,16 @@ examples/
 
 ---
 
-## 贡献与开源协议
+## 欢迎开发者贡献 (Contributing & Community)
 
-- 欢迎提 Issue 提交你的鼠标 `xiaomi-mouse -v` 信息或通过 PR 添加新品牌协议，详见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [docs/protocol-guide.md](docs/protocol-guide.md)。
-- 本项目基于 [MIT License](LICENSE) 开源。
+这是一个完全开源、社区驱动的 macOS 外设项目，**热烈欢迎全球开发者提交 Pull Request、适配新品牌鼠标/键盘、分享 JSON 协议规则或优化交互体验**！
+
+你可以通过以下方式轻松参与项目：
+- **提交新外设适配**：直接发起 [New Device Issue](https://github.com/WhiteCatNa/mac-mouse-center/issues/new?template=new-device.yml)，贴出 `xiaomi-mouse -v` 输出即可。
+- **零代码贡献 JSON 协议**：参照 [examples/protocols.example.json](examples/protocols.example.json) 编写 10 行 JSON 规则提交 PR。
+- **原生 Swift 协议与功能 PR**：阅读 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [docs/protocol-guide.md](docs/protocol-guide.md)，所有 PR 都会自动运行 GitHub Actions macOS Universal 构建与 139+ 项单元测试。
+- 如果这个项目帮到了你，欢迎点一颗 **Star**，让更多 macOS 外设玩家与开发者发现并加入！
+
+## 开源协议 (License)
+
+本项目基于 [MIT License](LICENSE) 开源，可自由使用、修改与二次分发。
