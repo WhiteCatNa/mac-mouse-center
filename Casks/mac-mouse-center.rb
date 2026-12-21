@@ -1,6 +1,6 @@
 cask "mac-mouse-center" do
   version "4.0.0"
-  sha256 "4d90785707f649b969cc744a8880d1624dc838f0093480c0ab235aaac2b22df6"
+  sha256 "edd2d33f322996208a702cc0921c7000785baa55c4a6091bdf2bd4df167705fb"
 
   url "https://github.com/WhiteCatNa/mac-mouse-center/releases/download/v#{version}/MacMouseCenter-#{version}-macos-universal.dmg"
   name "Mac Mouse & Keyboard Center"
